@@ -4,6 +4,16 @@ package i18n
 // A list of pairs instead of a map literal: gofmt never aligns its columns, so the
 // formatting is the same on every Go version.
 var ptChannels = [][2]string{
+	{"1 comment", "1 comentário"},
+	{"%d comments", "%d comentários"},
+	{"Add a comment…", "Adicione um comentário…"},
+	{"Comment", "Comentar"},
+	{"Sign in to comment", "Faça login para comentar"},
+	{"Delete this comment?", "Apagar este comentário?"},
+	{"Write something to comment.", "Escreva algo para comentar."},
+	{"The comment can have up to %d characters.", "O comentário pode ter até %d caracteres."},
+	{"Comment not found.", "Comentário não encontrado."},
+	{"Only the author or the video's owner can delete this comment.", "Só quem escreveu ou o dono do vídeo pode apagar este comentário."},
 	{"Like", "Gostei"},
 	{"I like this", "Gostei"},
 	{"Remove like", "Remover o gostei"},

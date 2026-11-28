@@ -105,6 +105,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v/{slug}/destroy", s.handleDestroy)
 	mux.HandleFunc("POST /v/{slug}/reprocess", s.handleReprocess)
 	mux.HandleFunc("POST /v/{slug}/like", s.handleLike)
+	mux.HandleFunc("POST /v/{slug}/comments", s.handleAddComment)
+	mux.HandleFunc("POST /comments/{id}/delete", s.handleDeleteComment)
+	mux.HandleFunc("POST /comments/{id}/like", s.handleCommentLike)
 	mux.HandleFunc("GET /part/{kind}/{slug}", s.handleFragment)
 	mux.HandleFunc("GET /manifest.webmanifest", s.handleManifest)
 	if s.cfg.ShortcutEnabled {

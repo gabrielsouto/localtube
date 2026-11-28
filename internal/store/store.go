@@ -160,6 +160,22 @@ var migrations = []string{
 		PRIMARY KEY (user_id, item_id)
 	) WITHOUT ROWID;
 	CREATE INDEX likes_item ON likes (item_id);`,
+	// 4: comments on videos, and likes on comments
+	`CREATE TABLE comments (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		item_id INTEGER NOT NULL REFERENCES media_items (id) ON DELETE CASCADE,
+		user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+		body TEXT NOT NULL,
+		created TEXT NOT NULL
+	);
+	CREATE INDEX comments_item ON comments (item_id, id);
+	CREATE TABLE comment_likes (
+		user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+		comment_id INTEGER NOT NULL REFERENCES comments (id) ON DELETE CASCADE,
+		created TEXT NOT NULL,
+		PRIMARY KEY (user_id, comment_id)
+	) WITHOUT ROWID;
+	CREATE INDEX comment_likes_comment ON comment_likes (comment_id);`,
 }
 
 func (s *Store) migrate() error {

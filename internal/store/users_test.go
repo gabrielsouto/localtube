@@ -118,3 +118,46 @@ func TestLikes(t *testing.T) {
 		t.Fatalf("likes left after deleting the video: %d", n)
 	}
 }
+
+func TestComments(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "test.db"), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ana, bob := &User{Handle: "ana", Name: "Ana", PasswordHash: "x"}, &User{Handle: "bob", Name: "Bob", PasswordHash: "x"}
+	s.CreateUser(ana)
+	s.CreateUser(bob)
+	it := &Item{Slug: "v1", UserID: ana.ID, OriginalName: "a.mov", OriginalFile: "originals/v1.mov"}
+	if err := s.Insert(it); err != nil {
+		t.Fatal(err)
+	}
+	c1, _ := s.AddComment(it.ID, bob.ID, "first")
+	c2, _ := s.AddComment(it.ID, ana.ID, "second")
+	s.SetCommentLike(c1.ID, ana.ID, true)
+	s.SetCommentLike(c1.ID, ana.ID, true)
+	s.SetCommentLike(c1.ID, bob.ID, true)
+	list, err := s.Comments(it.ID, ana.ID)
+	if err != nil || len(list) != 2 || list[0].ID != c2.ID {
+		t.Fatalf("comments (newest first): %v %v", list, err)
+	}
+	if list[1].Likes != 2 || !list[1].Liked || list[0].Liked {
+		t.Fatalf("likes as seen by Ana: %+v %+v", list[1], list[0])
+	}
+	s.SetCommentLike(c1.ID, ana.ID, false)
+	if c, _ := s.CommentByID(c1.ID, ana.ID); c.Likes != 1 || c.Liked {
+		t.Fatalf("after unlike: %+v", c)
+	}
+	if err := s.DeleteComment(c2.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := s.CountComments(it.ID); n != 1 {
+		t.Fatalf("after delete: %d", n)
+	}
+	if err := s.Delete(it.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := s.CountComments(it.ID); n != 0 {
+		t.Fatalf("comments left after deleting the video: %d", n)
+	}
+}

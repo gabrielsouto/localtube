@@ -177,6 +177,7 @@ type watchPage struct {
 	ChannelVideos  int
 	CanEdit        bool
 	Like           likeState
+	Comments       commentsSection
 	Title          string
 	Next           []*store.Item
 	HasAltOriginal bool
@@ -215,6 +216,10 @@ func (s *Server) handleWatch(w http.ResponseWriter, r *http.Request) {
 	p := watchPage{Item: it, Title: title(s.lang(r), it), Next: next, Quality: it.QualityLabel(), W: it.Width, H: it.Height,
 		CanEdit: canEdit(currentUser(r), it)}
 	if p.Like, err = s.likeState(r, it); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	if p.Comments, err = s.commentsSection(r, it); err != nil {
 		s.serverError(w, r, err)
 		return
 	}

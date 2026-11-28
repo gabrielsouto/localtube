@@ -1,0 +1,81 @@
+{{/* Comments on the video page. Takes commentsSection; HTMX swaps the whole block after posting
+     or deleting, and only the like button when a comment is liked. */}}
+{{define "comments"}}
+<section id="comments" class="mt-6">
+    <h2 class="text-lg font-semibold">
+        {{- if eq .Count 1}}{{t "1 comment"}}{{else}}{{t "%d comments" .Count}}{{end -}}
+    </h2>
+
+    {{- with .Me}}
+        <form method="post" action="{{url "/v/" $.Slug "/comments"}}" class="mt-4 flex gap-3"
+              hx-post="{{url "/v/" $.Slug "/comments"}}" hx-target="#comments" hx-swap="outerHTML"
+              x-data="{ text: {{json $.Draft}}, focused: {{if $.Draft}}true{{else}}false{{end}} }">
+            {{template "avatar" (dict "User" . "Class" "size-10 text-base")}}
+            <div class="min-w-0 flex-1">
+                <textarea name="body" rows="1" maxlength="2000" x-model="text" x-on:focus="focused = true"
+                          x-on:input="$el.style.height = 'auto'; $el.style.height = $el.scrollHeight + 'px'"
+                          x-on:keydown.ctrl.enter="$el.form.requestSubmit()" x-on:keydown.meta.enter="$el.form.requestSubmit()"
+                          placeholder="{{t "Add a comment…"}}" aria-label="{{t "Add a comment…"}}"
+                          class="block w-full resize-none overflow-hidden border-b border-line bg-transparent pb-1.5 pt-2 text-sm outline-none transition focus:border-fg"></textarea>
+                {{- if $.Error}}
+                    <p class="mt-2 text-xs text-red-600 dark:text-red-400" role="alert">{{$.Error}}</p>
+                {{- end}}
+                <div x-cloak x-show="focused" class="mt-2 flex justify-end gap-2">
+                    <button type="button" class="btn h-8" x-on:click="text = ''; focused = false">{{t "Cancel"}}</button>
+                    <button class="btn btn-brand h-8" x-bind:disabled="!text.trim()">{{t "Comment"}}</button>
+                </div>
+            </div>
+        </form>
+    {{- else}}
+        <a href="{{url "/login"}}?next=/v/{{$.Slug}}%23comments" class="mt-4 flex items-center gap-3 text-sm text-muted hover:text-fg">
+            <span class="flex size-10 items-center justify-center rounded-full bg-surface">{{icon "circle-user-round" "size-6"}}</span>
+            {{t "Sign in to comment"}}
+        </a>
+    {{- end}}
+
+    <div class="mt-6 flex flex-col gap-5">
+        {{- range .Comments}}
+            <article class="flex gap-3" id="comment-{{.ID}}">
+                <a href="{{url "/c/" .Author.Handle}}" class="shrink-0">{{template "avatar" (dict "User" .Author "Class" "size-10 text-base")}}</a>
+                <div class="min-w-0 flex-1">
+                    <p class="text-xs">
+                        <a href="{{url "/c/" .Author.Handle}}" class="font-medium hover:underline">@{{.Author.Handle}}</a>
+                        <span class="text-muted">{{ago .Created}}</span>
+                    </p>
+                    <p class="mt-1 whitespace-pre-line break-words text-sm">{{.Body}}</p>
+                    <div class="mt-1 flex items-center gap-1">
+                        {{template "comment_like" .}}
+                        {{- if .CanDelete}}
+                            <form method="post" action="{{url "/comments/" .ID "/delete"}}" class="contents"
+                                  hx-post="{{url "/comments/" .ID "/delete"}}" hx-target="#comments" hx-swap="outerHTML"
+                                  hx-confirm="{{t "Delete this comment?"}}">
+                                <button class="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs text-muted hover:bg-surface hover:text-fg">
+                                    {{icon "trash-2" "size-4"}} {{t "Delete"}}
+                                </button>
+                            </form>
+                        {{- end}}
+                    </div>
+                </div>
+            </article>
+        {{- end}}
+    </div>
+</section>
+{{end}}
+
+{{/* Like button of a comment (only like, no dislike). Takes commentView. */}}
+{{define "comment_like"}}
+{{- if .SignedIn}}
+<form method="post" action="{{url "/comments/" .ID "/like"}}" class="contents"
+      hx-post="{{url "/comments/" .ID "/like"}}" hx-target="this" hx-swap="outerHTML">
+    <button class="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs hover:bg-surface {{if .Liked}}text-fg{{else}}text-muted{{end}}"
+            aria-pressed="{{if .Liked}}true{{else}}false{{end}}" title="{{if .Liked}}{{t "Remove like"}}{{else}}{{t "I like this"}}{{end}}">
+        {{icon "thumbs-up" (cond .Liked "size-4 fill-current" "size-4")}}
+        {{- if gt .Likes 0}}<span>{{.Likes}}</span>{{end}}
+    </button>
+</form>
+{{- else}}
+<span class="inline-flex h-8 items-center gap-1.5 px-2.5 text-xs text-muted">
+    {{icon "thumbs-up" "size-4"}}{{if gt .Likes 0}}<span>{{.Likes}}</span>{{end}}
+</span>
+{{- end}}
+{{end}}

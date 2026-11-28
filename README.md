@@ -35,7 +35,7 @@ Dolby Vision videos from iPhones.
 - **Intel Quick Sync**: when an Intel GPU is available, conversion runs on it (2 to 3 times faster for
   SDR video, much less CPU), with an automatic fallback to the CPU.
 - **YouTube-like interface**: grid with filters by year and HDR, search, video page with "up next",
-  likes (one per account, no dislike), playback that resumes where you stopped, light and dark themes,
+  likes (one per account, no dislike), comments (which can be liked too), playback that resumes where you stopped, light and dark themes,
   phone layout, installable as an app.
 - **Watch the original** in full quality on devices that play HEVC (iPhone, Mac), or download it.
 - **Trash**: deleted videos can be restored; only "Delete forever" removes the files.
