@@ -1,0 +1,51 @@
+{{/* Step-by-step guide to build the "Send to LocalTube" Shortcut on the iPhone. */}}
+{{define "copy_field"}}
+<div class="mt-2" x-data="{ copied: false }">
+    <span class="text-xs text-muted">{{.Label}}</span>
+    <div class="mt-1 flex gap-2">
+        <input readonly class="input font-mono text-sm" value="{{.Value}}" x-ref="f" x-on:focus="$event.target.select()">
+        <button type="button" class="btn shrink-0" x-on:click="$refs.f.select(); $refs.f.setSelectionRange(0, 9999); try { document.execCommand('copy'); copied = true; setTimeout(() => copied = false, 2000) } catch (e) {}" x-text="copied ? {{json (t "Copied")}} : {{json (t "Copy")}}">{{t "Copy"}}</button>
+    </div>
+</div>
+{{end}}
+
+{{define "step"}}
+<li class="flex gap-4">
+    <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-brand to-brand-2 text-sm font-semibold text-white">{{.N}}</span>
+    <div class="min-w-0 pt-1">
+        <h3 class="font-semibold">{{t .Title}}</h3>
+        <div class="mt-1 text-[15px] leading-relaxed text-muted [&_b]:text-fg">{{th .Body}}</div>
+    </div>
+</li>
+{{end}}
+
+{{define "content"}}{{with .Page}}
+<div class="mx-auto max-w-2xl px-3 py-6 sm:px-6">
+    <h1 class="text-2xl font-semibold">{{t "iPhone Shortcut"}}</h1>
+    <p class="mt-2 text-muted">{{th "With a shortcut in the <b class=\"text-fg\">Shortcuts</b> app, you select videos in Photos, tap <b class=\"text-fg\">Share › Send to LocalTube</b> and they come here as the <b class=\"text-fg\">original file</b> (HEVC/HDR), without keeping Safari open. Build it once following the steps below, preferably opening this page on the iPhone itself."}}</p>
+
+    <section class="mt-6 rounded-2xl bg-surface p-4">
+        <h2 class="font-semibold">{{t "Values to copy"}}</h2>
+        {{template "copy_field" (dict "Label" "URL" "Value" .Endpoint)}}
+        {{template "copy_field" (dict "Label" (t "Key (X-LocalTube-Key header)") "Value" .Key)}}
+    </section>
+
+    <ol class="mt-8 flex flex-col gap-6">
+        {{template "step" (dict "N" 1 "Title" "Create the shortcut" "Body" "Open the <b>Shortcuts</b> app, tap <b>+</b> and name it <b>Send to LocalTube</b>.")}}
+        {{template "step" (dict "N" 2 "Title" "Show it in the Share sheet" "Body" "Tap <b>ⓘ</b> (or the shortcut name › Details) and turn on <b>Show in Share Sheet</b>. In the input types, keep <b>Media</b> selected.")}}
+        {{template "step" (dict "N" 3 "Title" "Repeat for each video" "Body" "Add the <b>Repeat with Each</b> action and choose <b>Shortcut Input</b> as the item.")}}
+        {{template "step" (dict "N" 4 "Title" "Send the video" "Body" "Inside the repeat, add <b>Get Contents of URL</b>. Paste the URL above. Tap <b>Show More</b> and set:<ul class=\"mt-2 list-disc space-y-1 pl-5\"><li><b>Method:</b> PUT</li><li><b>Headers:</b> add <code class=\"rounded bg-surface-2 px-1\">X-LocalTube-Key</code> with the key above.</li><li>Optional: another header <code class=\"rounded bg-surface-2 px-1\">X-Filename</code> with the variable <b>Repeat Item</b> › <b>Name</b> (keeps the IMG_1234 name).</li><li><b>Request Body:</b> File › <b>Repeat Item</b>.</li></ul>")}}
+        {{template "step" (dict "N" 5 "Title" "Show when it's done" "Body" "After <b>End Repeat</b>, add <b>Show Notification</b> with the variable <b>Repeat Results</b>. It shows \"Sent to LocalTube: IMG_1234.MOV\" for each video.")}}
+        {{template "step" (dict "N" 6 "Title" "Use it" "Body" "In <b>Photos</b>, select one or more videos, tap <b>Share</b> and choose <b>Send to LocalTube</b>. The videos show up here and are converted automatically.")}}
+    </ol>
+
+    <section class="mt-10 rounded-xl bg-surface p-4 text-sm">
+        <h2 class="font-semibold">{{t "Good to know"}}</h2>
+        <ul class="mt-2 list-disc space-y-1.5 pl-5 text-muted">
+            <li>{{t "The phone must be on the same Wi-Fi as the computer, and the computer must be on."}}</li>
+            <li>{{t "Videos already in LocalTube (same name and size) are not duplicated."}}</li>
+            <li>{{th "If a very large video fails from the Share sheet, replace <b class=\"text-fg\">Shortcut Input</b> with the <b class=\"text-fg\">Select Photos</b> action (with \"Select Multiple\" on) and run the shortcut from the Shortcuts app or a Home Screen icon."}}</li>
+        </ul>
+    </section>
+</div>
+{{end}}{{end}}

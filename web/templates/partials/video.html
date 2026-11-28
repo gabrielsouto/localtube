@@ -1,0 +1,124 @@
+{{/*
+  Video items. While an item is queued or converting, the piece refreshes itself every 3 s
+  through HTMX (GET /part/...), until it is ready.
+*/}}
+
+{{/* Card of the home page grid. Takes *store.Item. */}}
+{{define "video_card"}}
+{{- if .IsPending}}<div hx-get="{{url "/part/card/" .Slug}}" hx-trigger="every 3s" hx-swap="outerHTML">{{end}}
+<a href="{{url "/v/" .Slug}}" class="group block">
+    {{template "video_thumb" (dict "Item" . "Class" "sm:rounded-xl")}}
+    <div class="flex gap-3 px-3 pt-3 sm:px-0">
+        <div class="min-w-0 flex-1">
+            <h3 class="line-clamp-2 text-[15px] font-medium leading-snug">{{title .}}</h3>
+            <p class="mt-1 text-[13px] leading-5 text-muted">
+                {{- if .IsReady}}
+                    {{views .Views}} · {{ago .DisplayDate}}
+                {{- else}}
+                    {{t "Uploaded %s" (ago .Created)}}
+                {{- end}}
+            </p>
+        </div>
+    </div>
+</a>
+{{- if .IsPending}}</div>{{end}}
+{{end}}
+
+{{/* Horizontal row ("Up next", search, trash, queue). Takes dict Item, Large (bigger thumbnail and description). */}}
+{{define "video_row"}}{{$large := .Large}}{{with .Item}}
+{{- if .IsPending}}<div hx-get="{{url "/part/" (cond $large "row-large" "row") "/" .Slug}}" hx-trigger="every 3s" hx-swap="outerHTML">{{end}}
+<a href="{{url "/v/" .Slug}}" class="group flex gap-3 {{if $large}}flex-col sm:flex-row sm:gap-4{{end}}">
+    <div class="shrink-0 {{if $large}}w-full sm:w-[360px]{{else}}w-40 sm:w-44{{end}}">
+        {{template "video_thumb" (dict "Item" . "Class" (cond $large "sm:rounded-xl" "rounded-lg"))}}
+    </div>
+    <div class="min-w-0 flex-1 {{if $large}}px-3 sm:px-0{{end}}">
+        <h3 class="line-clamp-2 font-medium leading-snug {{if $large}}text-base sm:text-lg{{else}}text-sm{{end}}">{{title .}}</h3>
+        <p class="mt-1 text-xs text-muted">
+            {{views .Views}} · {{ago .DisplayDate}}
+        </p>
+        {{- if and $large .Description}}
+            <p class="mt-2 line-clamp-2 hidden text-xs text-muted sm:block">{{.Description}}</p>
+        {{- end}}
+    </div>
+</a>
+{{- if .IsPending}}</div>{{end}}
+{{end}}{{end}}
+
+{{/* 16:9 thumbnail with duration, HDR badge, conversion progress and "watched" bar. Takes dict Item, Class. */}}
+{{define "video_thumb"}}{{$class := or .Class "rounded-xl"}}{{with .Item}}{{$thumb := thumbURL .}}
+<div class="relative aspect-video overflow-hidden bg-surface {{$class}}"
+     data-slug="{{.Slug}}" data-duration="{{if gt .Duration 0.0}}{{.Duration}}{{end}}">
+    {{- if $thumb}}
+        {{- if .IsPortrait}}
+            <img src="{{$thumb}}" alt="" aria-hidden="true" loading="lazy"
+                 class="absolute inset-0 size-full scale-125 object-cover opacity-60 blur-2xl">
+            <img src="{{$thumb}}" alt="" loading="lazy" class="relative mx-auto h-full object-contain">
+        {{- else}}
+            <img src="{{$thumb}}" alt="" loading="lazy" class="size-full object-cover">
+        {{- end}}
+    {{- else}}
+        <div class="flex size-full items-center justify-center text-muted">
+            {{if .IsFailed}}{{icon "circle-alert" "size-10 opacity-60"}}{{else}}{{icon "film" "size-10 opacity-60"}}{{end}}
+        </div>
+    {{- end}}
+
+    {{- if .IsHDR}}
+        <span class="badge absolute left-1.5 top-1.5 bg-black/75 text-white">HDR</span>
+    {{- end}}
+    {{- if and .IsReady (gt .Duration 0.0)}}
+        <span class="badge absolute bottom-1.5 right-1.5 bg-black/80 text-white text-xs">{{.DurationText}}</span>
+    {{- end}}
+
+    {{- if or .IsPending .IsFailed}}
+        <div class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/55 px-4 text-center text-white">
+            {{- if .IsFailed}}
+                {{icon "circle-alert" "size-7 text-red-300"}}
+                <span class="text-sm font-medium">{{t "Conversion failed"}}</span>
+            {{- else}}
+                {{icon "loader-circle" "size-7 animate-spin"}}
+                <span class="text-sm font-medium" data-status-text>{{status .}}</span>
+            {{- end}}
+        </div>
+        {{- if .IsPending}}
+            <div class="absolute inset-x-0 bottom-0 h-1 bg-white/25">
+                <div id="pb-{{.Slug}}" class="h-full bg-brand transition-all duration-700" data-progress-bar style="width: {{.Progress}}%"></div>
+            </div>
+        {{- end}}
+    {{- end}}
+</div>
+{{end}}{{end}}
+
+{{/* Player area while the video converts (or if it failed). Takes *store.Item. */}}
+{{define "player_pending"}}
+<div class="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center text-white"
+     {{if .IsPending}}hx-get="{{url "/part/player/" .Slug}}" hx-trigger="every 3s" hx-swap="outerHTML"{{end}}>
+    {{- if .IsFailed}}
+        {{icon "circle-alert" "size-10 text-red-400"}}
+        <p class="text-lg font-medium">{{t "This video could not be converted"}}</p>
+        <form method="post" action="{{url "/v/" .Slug "/reprocess"}}" class="contents">
+            <button class="btn btn-brand">{{icon "rotate-ccw" "size-4"}} {{t "Try again"}}</button>
+        </form>
+    {{- else}}
+        {{icon "loader-circle" "size-10 animate-spin"}}
+        <p class="text-lg font-medium" data-status-text>{{status .}}</p>
+        <div class="h-1.5 w-64 max-w-full overflow-hidden rounded-full bg-white/20">
+            <div id="pp-{{.Slug}}" class="h-full rounded-full bg-brand transition-all duration-700" data-progress-bar style="width: {{.Progress}}%"></div>
+        </div>
+        <p class="text-sm text-white/70">{{t "The original video is saved. This page refreshes by itself when it's done."}}</p>
+    {{- end}}
+</div>
+{{end}}
+
+{{/* Next page of the grid ("More videos" through HTMX). Takes homePage. */}}
+{{define "home_more"}}
+{{- range .Items}}{{template "video_card" .}}{{end}}
+<div id="more" hx-swap-oob="true">{{template "home_more_button" .}}</div>
+{{end}}
+
+{{define "home_more_button"}}
+{{- if .NextURL}}
+    <div class="flex justify-center pb-10">
+        <a class="btn" href="{{.NextURL}}" hx-get="{{.NextURL}}" hx-target="#grid" hx-swap="beforeend">{{t "More videos"}}</a>
+    </div>
+{{- end}}
+{{end}}

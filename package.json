@@ -1,0 +1,22 @@
+{
+  "name": "localtube",
+  "private": true,
+  "version": "2.0.0",
+  "description": "LocalTube front-end (Tailwind, Alpine, HTMX, Plyr, tus-js-client, icons). Generated files go to web/static and are embedded in the binary.",
+  "scripts": {
+    "build": "npm run build:css && npm run build:vendor",
+    "build:css": "npx @tailwindcss/cli -i ./web/css/app.css -o ./web/static/css/app.css --minify",
+    "watch:css": "npx @tailwindcss/cli -i ./web/css/app.css -o ./web/static/css/app.css --watch",
+    "build:vendor": "node ./scripts/copy-vendor.mjs"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "alpinejs": "3.17.5",
+    "htmx.org": "2.0.11",
+    "lucide-static": "1.82.0",
+    "plyr": "3.8.5",
+    "tailwindcss": "4.3.5",
+    "tus-js-client": "4.3.1"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,172 @@
+{{/* Main layout: header with search, side menu (desktop), bottom bar (phone). */}}
+{{define "layout"}}<!DOCTYPE html>
+<html lang="{{.Lang.Code}}" class="dark">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>{{if .Title}}{{.Title}} - {{.App}}{{else}}{{.App}}{{end}}</title>
+    <meta name="base-url" content="{{url "/"}}">
+    <meta name="theme-color" content="#0f0f0f">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="{{.App}}">
+    <meta name="htmx-config" content='{"includeIndicatorStyles": false, "historyCacheSize": 0}'>
+    <link rel="manifest" href="{{url "/manifest.webmanifest"}}">
+    <link rel="icon" type="image/svg+xml" href="{{asset "img/logo.svg"}}">
+    <link rel="icon" type="image/png" sizes="192x192" href="{{asset "img/icon-192.png"}}">
+    <link rel="apple-touch-icon" href="{{asset "img/apple-touch-icon.png"}}">
+    <script>
+        // apply the theme before drawing the page (avoids a light/dark flash)
+        (function () {
+            try {
+                var t = localStorage.getItem('lt-theme');
+                var dark = t ? t === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+                document.documentElement.classList.toggle('dark', dark);
+                document.querySelector('meta[name=theme-color]').setAttribute('content', dark ? '#0f0f0f' : '#ffffff');
+            } catch (e) {}
+        })();
+    </script>
+    <link rel="stylesheet" href="{{asset "css/app.css"}}">
+    {{- if .Player}}
+    <link rel="stylesheet" href="{{asset "vendor/plyr/plyr.css"}}">
+    {{- end}}
+    <script defer src="{{asset "vendor/htmx/htmx.min.js"}}"></script>
+    {{- if eq .Section "upload"}}
+    <script defer src="{{asset "vendor/tus/tus.min.js"}}"></script>
+    {{- end}}
+    <script defer src="{{asset "js/app.js"}}"></script>
+    {{- if .Player}}
+    <script defer src="{{asset "vendor/plyr/plyr.min.js"}}"></script>
+    {{- end}}
+    <script defer src="{{asset "vendor/alpine/alpine.min.js"}}"></script>
+</head>
+<body x-data="layout({{if .FullWidth}}true{{else}}false{{end}})" x-on:keydown.escape.window="drawer = false; searchOpen = false"
+      class="min-h-svh">
+
+<!-- Header -->
+<header class="fixed inset-x-0 top-0 z-40 bg-header backdrop-blur pt-safe">
+    <div class="flex h-14 items-center gap-2 px-2 sm:px-4" x-show="!searchOpen">
+        <button type="button" class="icon-btn {{if not .FullWidth}}hidden lg:inline-flex{{end}}" x-on:click="toggleMenu()" aria-label="{{t "Menu"}}">
+            {{icon "menu" "size-6"}}
+        </button>
+        <a href="{{url "/"}}" class="flex items-center gap-1.5 px-2 shrink-0" aria-label="{{t "Home"}}">
+            {{logo "size-8"}}
+            <span class="text-[19px] font-semibold tracking-tight">{{.App}}</span>
+        </a>
+
+        <form action="{{url "/search"}}" method="get" role="search"
+              class="mx-auto hidden w-full max-w-[640px] items-center sm:flex">
+            <div class="flex h-10 flex-1 items-center rounded-l-full border border-line bg-bg pl-4 focus-within:border-brand">
+                <input type="search" name="q" value="{{.Q}}" placeholder="{{t "Search"}}" aria-label="{{t "Search"}}"
+                       class="h-full w-full bg-transparent text-[15px] outline-none placeholder:text-muted">
+            </div>
+            <button class="flex h-10 w-16 items-center justify-center rounded-r-full border border-l-0 border-line bg-surface hover:bg-surface-2" aria-label="{{t "Search"}}">
+                {{icon "search" "size-5"}}
+            </button>
+        </form>
+
+        <div class="ml-auto flex items-center gap-1 sm:ml-0">
+            <button type="button" class="icon-btn sm:hidden" x-on:click="openSearch()" aria-label="{{t "Search"}}">
+                {{icon "search" "size-5"}}
+            </button>
+            <a href="{{url "/upload"}}" class="btn hidden sm:inline-flex" title="{{t "Upload videos"}}">
+                {{icon "upload" "size-5"}} {{t "Upload"}}
+            </a>
+            <button type="button" class="icon-btn" x-on:click="toggleTheme()" aria-label="{{t "Switch light/dark theme"}}">
+                <span class="hidden dark:inline">{{icon "sun" "size-5"}}</span>
+                <span class="dark:hidden">{{icon "moon" "size-5"}}</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Search on phones -->
+    <form x-cloak x-show="searchOpen" action="{{url "/search"}}" method="get" role="search"
+          class="flex h-14 items-center gap-2 px-2">
+        <button type="button" class="icon-btn" x-on:click="searchOpen = false" aria-label="{{t "Back"}}">
+            {{icon "arrow-left" "size-6"}}
+        </button>
+        <input x-ref="mobileSearch" type="search" name="q" value="{{.Q}}" placeholder="{{t "Search %s" .App}}"
+               class="h-10 flex-1 rounded-full bg-surface px-4 text-[15px] outline-none">
+        <button class="icon-btn" aria-label="{{t "Search"}}">{{icon "search" "size-5"}}</button>
+    </form>
+</header>
+
+<!-- Side menu -->
+{{- if not .FullWidth}}
+<aside class="fixed bottom-0 left-0 top-14 z-30 hidden overflow-y-auto px-3 py-3 lg:block"
+       x-bind:class="mini ? 'w-[76px]' : 'w-60'">
+    <nav class="flex flex-col gap-1" x-show="!mini">
+        {{template "nav_items" .}}
+        {{template "sidebar_extra" .}}
+    </nav>
+    <nav class="flex flex-col gap-1" x-show="mini" x-cloak>
+        {{- range navItems}}
+            <a href="{{url .URL}}" class="flex flex-col items-center gap-1.5 rounded-lg py-4 text-[10px] hover:bg-surface {{if eq $.Section .Key}}font-medium{{end}}">
+                {{icon .Icon "size-5"}} {{t .Short}}
+            </a>
+        {{- end}}
+    </nav>
+</aside>
+{{- end}}
+
+<!-- Drawer (menu on screens without the fixed side bar) -->
+<div x-cloak x-show="drawer" class="fixed inset-0 z-50" x-transition.opacity>
+    <div class="absolute inset-0 bg-black/50" x-on:click="drawer = false"></div>
+    <aside class="absolute inset-y-0 left-0 w-64 bg-bg px-3 pt-safe shadow-xl"
+           x-show="drawer" x-transition:enter="transition duration-200" x-transition:enter-start="-translate-x-full"
+           x-transition:leave="transition duration-150" x-transition:leave-end="-translate-x-full">
+        <div class="flex h-14 items-center gap-2">
+            <button type="button" class="icon-btn" x-on:click="drawer = false" aria-label="{{t "Close menu"}}">{{icon "menu" "size-6"}}</button>
+            <a href="{{url "/"}}" class="flex items-center gap-1.5 px-2">
+                {{logo "size-8"}}
+                <span class="text-[19px] font-semibold tracking-tight">{{.App}}</span>
+            </a>
+        </div>
+        <nav class="flex flex-col gap-1 py-3">
+            {{template "nav_items" .}}
+            {{template "sidebar_extra" .}}
+        </nav>
+    </aside>
+</div>
+
+<!-- Content -->
+<main class="pt-14 pb-20 sm:pb-8 {{if not .FullWidth}}lg:pl-60{{end}}"
+      {{if not .FullWidth}}x-bind:class="mini ? 'lg:pl-[76px]!' : ''"{{end}}>
+    <div class="pt-safe">
+        {{template "content" .}}
+    </div>
+</main>
+
+<!-- Bottom bar (phone) -->
+<nav class="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-header backdrop-blur pb-safe sm:hidden">
+    <div class="grid h-14 grid-cols-3">
+        <a href="{{url "/"}}" class="flex flex-col items-center justify-center gap-0.5 text-[10px] {{if eq .Section "home"}}font-semibold{{else}}text-fg/80{{end}}">
+            {{icon "house" "size-6"}} {{t "Home"}}
+        </a>
+        <a href="{{url "/upload"}}" class="flex items-center justify-center" aria-label="{{t "Upload videos"}}">
+            <span class="flex size-10 items-center justify-center rounded-full bg-linear-to-br from-brand to-brand-2 text-white shadow">
+                {{icon "upload" "size-5"}}
+            </span>
+        </a>
+        <a href="{{url "/trash"}}" class="flex flex-col items-center justify-center gap-0.5 text-[10px] {{if eq .Section "trash"}}font-semibold{{else}}text-fg/80{{end}}">
+            {{icon "trash-2" "size-6"}} {{t "Trash"}}
+        </a>
+    </div>
+</nav>
+
+<!-- Notices -->
+<div class="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex flex-col items-center gap-2 px-4 sm:bottom-6">
+    {{- with .Flash}}{{template "flash" .}}{{end}}
+</div>
+</body>
+</html>
+{{end}}
+
+{{define "nav_items"}}
+    {{- range navItems}}
+        <a href="{{url .URL}}" class="nav-item {{if eq $.Section .Key}}nav-item-active{{end}}">
+            {{icon .Icon "size-5"}} {{t .Label}}
+        </a>
+    {{- end}}
+{{end}}

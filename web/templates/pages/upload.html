@@ -1,0 +1,112 @@
+{{/* Video upload (tus, resumable) and the conversion queue. */}}
+{{define "content"}}{{$disk := .Disk}}{{$shortcut := .Shortcut}}{{with .Page}}
+<div class="mx-auto max-w-3xl px-3 py-6 sm:px-6" x-data="uploader({{json .Config}})"
+     x-on:dragover.prevent="dragging = true" x-on:dragleave.prevent="dragging = false"
+     x-on:drop.prevent="dragging = false; add($event.dataTransfer.files)">
+    <h1 class="text-2xl font-semibold">{{t "Upload videos"}}</h1>
+    <p class="mt-1 text-sm text-muted">{{t "The original file is kept as it is. A copy that plays in any browser is made automatically."}}</p>
+
+    <!-- Selection -->
+    <label class="mt-6 flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-6 py-10 text-center transition"
+           x-bind:class="dragging ? 'border-brand bg-brand/5' : 'border-line hover:border-fg/30 hover:bg-surface/50'">
+        <span class="flex size-16 items-center justify-center rounded-full bg-surface">
+            {{icon "cloud-upload" "size-8"}}
+        </span>
+        <span class="text-lg font-medium">{{t "Choose videos"}}</span>
+        <span class="text-sm text-muted">{{t "From the camera roll, from Files or by dragging them here"}}</span>
+        <span class="btn btn-brand mt-2 h-11 px-6 text-[15px]">{{t "Select"}}</span>
+        <input type="file" class="sr-only" multiple accept="{{.Accept}}" x-on:change="add($event.target.files); $event.target.value = ''">
+    </label>
+
+    {{- if $disk.OK}}
+        <div class="mt-3 flex items-center gap-3 text-xs text-muted">
+            {{icon "hard-drive" "size-4 shrink-0"}}
+            <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
+                <div class="h-full rounded-full {{if ge $disk.UsedPct 90}}bg-red-500{{else}}bg-fg/60{{end}}" style="width: {{$disk.UsedPct}}%"></div>
+            </div>
+            <span class="shrink-0">{{t "%s free" (bytes $disk.Free)}}{{if gt .MaxSize 0}} · {{t "up to %s per video" (bytes .MaxSize)}}{{end}}</span>
+        </div>
+    {{- end}}
+
+    <!-- Uploads on this page -->
+    <template x-if="files.length">
+        <section class="mt-8">
+            <div class="mb-3 flex items-center justify-between">
+                <h2 class="text-base font-semibold">{{t "Uploading"}}</h2>
+                <span class="text-sm text-muted" x-text="summary()"></span>
+            </div>
+            <ul class="flex flex-col gap-3">
+                <template x-for="f in files" x-bind:key="f.key">
+                    <li class="rounded-xl bg-surface p-3">
+                        <div class="flex items-center gap-3">
+                            <span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-bg"
+                                  x-bind:class="{ 'text-green-500': f.status === 'ready' || f.status === 'duplicate', 'text-red-500': f.status === 'error' }">
+                                <span x-show="f.status === 'ready' || f.status === 'duplicate'">{{icon "check" "size-5"}}</span>
+                                <span x-show="f.status === 'error'">{{icon "circle-alert" "size-5"}}</span>
+                                <span x-show="!['ready', 'error', 'duplicate'].includes(f.status)">{{icon "film" "size-5"}}</span>
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate text-sm font-medium" x-text="f.name"></p>
+                                <p class="text-xs text-muted" x-text="statusLine(f)"></p>
+                            </div>
+                            <a x-show="f.item && (f.status === 'ready' || f.status === 'duplicate')" x-bind:href="config.watchUrl + (f.item && f.item.slug)" class="btn h-8 shrink-0">{{t "Watch"}}</a>
+                            <button type="button" x-show="f.status === 'error'" class="btn h-8 shrink-0" x-on:click="retry(f)">{{t "Try again"}}</button>
+                            <button type="button" x-show="canCancel(f) || f.status === 'error'" class="icon-btn size-8 shrink-0 text-muted hover:text-fg"
+                                    x-on:click="cancel(f)" aria-label="{{t "Cancel upload"}}" title="{{t "Cancel upload"}}">
+                                {{icon "x" "size-5"}}
+                            </button>
+                        </div>
+                        <div class="mt-2 flex justify-end" x-show="f.status === 'duplicate'">
+                            <button type="button" class="text-xs font-medium text-muted hover:text-fg hover:underline" x-on:click="sendAnyway(f)">{{t "Upload anyway"}}</button>
+                        </div>
+                        <div class="mt-2.5 h-1.5 overflow-hidden rounded-full bg-bg" x-show="!['ready', 'error', 'duplicate'].includes(f.status)">
+                            <div class="h-full rounded-full transition-all duration-300"
+                                 x-bind:class="['queued', 'processing'].includes(f.status) ? 'bg-sky-500' : 'bg-brand'"
+                                 x-bind:style="'width:' + barPct(f) + '%'"></div>
+                        </div>
+                    </li>
+                </template>
+            </ul>
+            <p class="mt-3 flex items-start gap-2 text-xs text-muted" x-show="busy">
+                {{icon "info" "size-4 shrink-0"}}
+                <span>{{t "Keep this page open until the upload finishes. If the Wi-Fi drops or the screen locks, the upload continues where it stopped when you come back."}}</span>
+            </p>
+        </section>
+    </template>
+
+    <!-- Conversion queue on the server -->
+    {{- if .Queue}}
+        <section class="mt-10">
+            <h2 class="mb-3 text-base font-semibold">{{t "Conversion queue"}}</h2>
+            <div class="flex flex-col gap-3">
+                {{- range .Queue}}
+                    <div class="flex items-center gap-3">
+                        <div class="min-w-0 flex-1">{{template "video_row" (dict "Item" .)}}</div>
+                        {{- if .IsFailed}}
+                            <form method="post" action="{{url "/v/" .Slug "/reprocess"}}" class="contents">
+                                <button class="btn h-8 shrink-0">{{t "Try again"}}</button>
+                            </form>
+                        {{- end}}
+                    </div>
+                {{- end}}
+            </div>
+        </section>
+    {{- end}}
+
+    <section class="mt-10 rounded-xl bg-surface p-4 text-sm">
+        <h2 class="font-semibold">{{t "Tips"}}</h2>
+        <ul class="mt-2 list-disc space-y-1.5 pl-5 text-muted">
+            <li>{{t "iPhone videos (HEVC, HDR, Dolby Vision) are converted to H.264, which plays in any browser. The original is still available to download."}}</li>
+            <li>{{t "If the iPhone shows \"Preparing…\", it is exporting the video from Photos before sending it. Wait a moment."}}</li>
+            {{- if $shortcut}}
+            <li>{{t "In Safari the upload pauses when the screen turns off. To send the original file (HEVC/HDR) straight from Photos, use the"}}
+                <a class="font-medium text-fg underline" href="{{url "/shortcut"}}">{{t "iPhone Shortcut"}}</a>.</li>
+            {{- end}}
+            <li>{{t "The conversion runs on this computer in the background. A 1-minute 4K video takes about 1 to 3 minutes."}}</li>
+            {{- if .FirstLAN}}
+                <li>{{t "On your phone, on the same Wi-Fi, open"}} <span class="select-all font-medium text-fg">{{.FirstLAN}}</span> {{t "and tap Share › Add to Home Screen."}}</li>
+            {{- end}}
+        </ul>
+    </section>
+</div>
+{{end}}{{end}}

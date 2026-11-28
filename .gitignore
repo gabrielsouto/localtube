@@ -1,0 +1,9 @@
+# local data (database, videos, logs)
+/data/
+localtube.conf
+# binaries
+/localtube
+/localtube*.exe
+/dist/
+# front-end: only the generated files in web/static go into the repository
+/node_modules/

@@ -1,0 +1,11 @@
+{{/* Error page (e.g. video not found). */}}
+{{define "content"}}{{with .Page}}
+<div class="mx-auto flex max-w-md flex-col items-center px-6 py-20 text-center">
+    <div class="mb-6 flex size-28 items-center justify-center rounded-full bg-surface">
+        {{logo "size-14"}}
+    </div>
+    <h1 class="text-xl font-semibold">{{.Heading}}</h1>
+    <p class="mt-2 text-muted">{{.Text}}</p>
+    <a href="{{url "/"}}" class="btn mt-6">{{t "Back to home"}}</a>
+</div>
+{{end}}{{end}}

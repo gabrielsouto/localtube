@@ -1,0 +1,176 @@
+/*
+ * LocalTube styles (Tailwind CSS v4).
+ * Build: npm run build:css   (or npm run watch:css while developing)
+ */
+@import "tailwindcss" source(none);
+@source "../templates";
+@source "../static/js/app.js";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+    --font-sans: Roboto, "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    --color-brand: #ff3d5a;
+    --color-brand-2: #ff8a3d;
+    --breakpoint-3xl: 112rem;
+}
+
+/* Neutral colors that change between light and dark */
+:root {
+    --bg: #ffffff;
+    --surface: #f2f2f2;
+    --surface-2: #e5e5e5;
+    --fg: #0f0f0f;
+    --muted: #606060;
+    --line: #e5e5e5;
+    --header: rgb(255 255 255 / 0.92);
+    color-scheme: light;
+}
+
+.dark {
+    --bg: #0f0f0f;
+    --surface: #272727;
+    --surface-2: #3a3a3a;
+    --fg: #f1f1f1;
+    --muted: #aaaaaa;
+    --line: #2e2e2e;
+    --header: rgb(15 15 15 / 0.92);
+    color-scheme: dark;
+}
+
+@theme inline {
+    --color-bg: var(--bg);
+    --color-surface: var(--surface);
+    --color-surface-2: var(--surface-2);
+    --color-fg: var(--fg);
+    --color-muted: var(--muted);
+    --color-line: var(--line);
+    --color-header: var(--header);
+}
+
+@layer base {
+    html {
+        -webkit-tap-highlight-color: transparent;
+        text-size-adjust: 100%;
+    }
+
+    body {
+        @apply bg-bg text-fg font-sans antialiased;
+    }
+
+    [x-cloak] {
+        display: none !important;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--color-brand);
+        outline-offset: 2px;
+    }
+}
+
+@layer components {
+    .btn {
+        @apply inline-flex items-center justify-center gap-2 h-9 px-4 rounded-full text-sm font-medium
+            bg-surface hover:bg-surface-2 active:scale-[0.98] transition select-none whitespace-nowrap
+            disabled:opacity-50 disabled:pointer-events-none;
+    }
+
+    .btn-primary {
+        @apply bg-fg text-bg hover:bg-fg/85;
+    }
+
+    .btn-brand {
+        @apply text-white bg-linear-to-r from-brand to-brand-2 hover:brightness-110;
+    }
+
+    .btn-danger {
+        @apply text-white bg-red-600 hover:bg-red-700;
+    }
+
+    .icon-btn {
+        @apply inline-flex items-center justify-center size-10 rounded-full hover:bg-surface active:bg-surface-2 transition shrink-0;
+    }
+
+    .chip {
+        @apply inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-sm font-medium bg-surface hover:bg-surface-2
+            whitespace-nowrap transition;
+    }
+
+    .chip-active {
+        @apply bg-fg text-bg hover:bg-fg;
+    }
+
+    .input {
+        @apply w-full rounded-xl border border-line bg-bg px-3 py-2 text-[15px] outline-none
+            focus:border-brand focus:ring-1 focus:ring-brand transition;
+    }
+
+    .nav-item {
+        @apply flex items-center gap-5 h-10 px-3 rounded-lg text-sm hover:bg-surface transition;
+    }
+
+    .nav-item-active {
+        @apply bg-surface font-medium hover:bg-surface-2;
+    }
+
+    .badge {
+        @apply inline-flex items-center rounded px-1 py-px text-[11px] font-semibold leading-4 tracking-wide;
+    }
+
+    /* Horizontal scrolling without a scrollbar (row of chips) */
+    .no-scrollbar {
+        scrollbar-width: none;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+        display: none;
+    }
+}
+
+/* Player (Plyr) with the brand color, filling its box */
+.player-box {
+    --plyr-color-main: var(--color-brand);
+    --plyr-video-background: #000;
+    --plyr-range-thumb-height: 14px;
+    /* phone: the video's own aspect ratio (vertical videos are tall); desktop: 16:9 like YouTube */
+    aspect-ratio: var(--ar, 16 / 9);
+    max-height: 70svh;
+}
+
+@media (min-width: 1024px) {
+    .player-box {
+        aspect-ratio: 16 / 9;
+        max-height: calc(100svh - 170px);
+    }
+}
+
+.player-box .plyr,
+.player-box .plyr__video-wrapper {
+    height: 100%;
+    width: 100%;
+}
+
+.player-box video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #000;
+}
+
+/* "Watched" bar on thumbnails */
+.watched-bar {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 3px;
+    background: var(--color-brand);
+}
+
+/* Room for the bottom bar on phones, respecting the "notch" */
+.pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+}
+
+.pt-safe {
+    padding-top: env(safe-area-inset-top);
+}

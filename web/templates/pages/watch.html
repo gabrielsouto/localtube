@@ -1,0 +1,154 @@
+{{/* Video page: player, title, actions, description and "Up next". */}}
+{{define "content"}}{{with .Page}}{{$it := .Item}}
+<div class="mx-auto flex max-w-[1760px] flex-col gap-6 lg:flex-row lg:px-6 lg:pt-6" x-data="{ editOpen: false }">
+    <div class="min-w-0 flex-1">
+        {{- if $it.Deleted}}
+            <div class="mb-3 flex flex-wrap items-center gap-3 rounded-xl bg-amber-500/15 px-4 py-3 text-sm sm:mx-0 mx-3">
+                {{icon "trash-2" "size-5"}}
+                <span class="flex-1">{{t "This video is in the trash."}}</span>
+                <form method="post" action="{{url "/v/" $it.Slug "/restore"}}" class="contents">
+                    <button class="btn h-8">{{t "Restore"}}</button>
+                </form>
+                <form method="post" action="{{url "/v/" $it.Slug "/destroy"}}" class="contents"
+                      data-confirm="{{t "Permanently delete this video and its original file? This cannot be undone."}}">
+                    <button class="btn btn-danger h-8">{{t "Delete forever"}}</button>
+                </form>
+            </div>
+        {{- end}}
+
+        <!-- Player -->
+        <div class="player-box relative mx-auto w-full overflow-hidden bg-black lg:rounded-xl"
+             style="--ar: {{.W}} / {{.H}}">
+            {{- if $it.IsReady}}
+                <video id="player" playsinline controls preload="metadata"
+                       poster="{{thumbURL $it}}"
+                       data-slug="{{$it.Slug}}"
+                       data-viewed-url="{{url "/api/v/" $it.Slug "/viewed"}}"
+                       data-icon-url="{{asset "vendor/plyr/plyr.svg"}}">
+                    <source src="{{.Src}}" type="video/mp4">
+                </video>
+            {{- else}}
+                {{template "player_pending" $it}}
+            {{- end}}
+        </div>
+
+        <!-- Title and actions -->
+        <div class="px-3 pt-3 sm:px-4 lg:px-0">
+            <h1 class="text-lg font-semibold leading-snug sm:text-xl">{{.Title}}</h1>
+            <div class="mt-3 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                <p class="text-sm text-muted">
+                    {{views $it.Views}} · {{date $it.DisplayDate}}
+                </p>
+                <div class="no-scrollbar -mx-3 flex gap-2 overflow-x-auto px-3 sm:mx-0 sm:px-0 xl:shrink-0">
+                    <button type="button" class="btn" x-on:click="editOpen = true">
+                        {{icon "pencil" "size-4"}} {{t "Edit"}}
+                    </button>
+                    {{- if .HasAltOriginal}}
+                        {{- if .UseOriginal}}
+                            <a class="btn" href="{{url "/v/" $it.Slug}}">{{icon "film" "size-4"}} {{t "Compatible version"}}</a>
+                        {{- else}}
+                            <a class="btn hidden" data-needs-hevc href="{{url "/v/" $it.Slug}}?original=1"
+                               title="{{t "Your device can play the original file, in full quality"}}">
+                                {{icon "sparkles" "size-4"}} {{t "Original"}}{{if $it.IsHDR}} HDR{{end}}{{if .Quality}} · {{.Quality}}{{end}}
+                            </a>
+                        {{- end}}
+                    {{- end}}
+                    <a class="btn" href="{{origURL $it}}?download={{$it.OriginalName}}" download="{{$it.OriginalName}}">
+                        {{icon "download" "size-4"}} {{t "Download original"}}
+                    </a>
+                    {{- if not $it.Deleted}}
+                        <form method="post" action="{{url "/v/" $it.Slug "/delete"}}" class="contents"
+                              data-confirm="{{t "Move this video to the trash?"}}">
+                            <button class="btn">{{icon "trash-2" "size-4"}} {{t "Delete"}}</button>
+                        </form>
+                    {{- end}}
+                </div>
+            </div>
+
+            <!-- Description and details -->
+            <div class="mt-3 rounded-xl bg-surface p-3 text-sm" x-data="{ more: false }">
+                <p class="font-medium">
+                    {{- if $it.CapturedAt}}
+                        {{t "Recorded on %s" (dateTime $it.DisplayDate)}}
+                    {{- else}}
+                        {{t "Uploaded on %s" (dateTime $it.Created)}}
+                    {{- end}}
+                    {{- if .Quality}} · {{.Quality}}{{end}}
+                    {{- if $it.IsHDR}} · HDR{{end}}
+                    {{- if gt $it.FPS 0.0}} · {{round $it.FPS}} fps{{end}}
+                </p>
+                {{- if $it.Description}}
+                    <p class="mt-2 whitespace-pre-line break-words">{{$it.Description}}</p>
+                {{- else}}
+                    <p class="mt-2 text-muted">{{t "No description."}} <button type="button" class="font-medium text-fg hover:underline" x-on:click="editOpen = true">{{t "Add"}}</button></p>
+                {{- end}}
+                <button type="button" class="mt-2 font-medium" x-on:click="more = !more" x-text="more ? {{json (t "Show less")}} : {{json (t "File details")}}">{{t "File details"}}</button>
+                <dl x-cloak x-show="more" class="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-muted">
+                    <dt>{{t "Original file"}}</dt>
+                    <dd class="break-all text-fg">{{$it.OriginalName}} · {{bytes $it.OriginalSize}}
+                        {{- if $it.OriginalCodec}} · {{codec $it.OriginalCodec}}{{end}}
+                        {{- if gt $it.Width 0}} · {{$it.Width}}×{{$it.Height}}{{end}}
+                    </dd>
+                    {{- if $it.WebFile}}
+                        <dt>{{t "Browser copy"}}</dt>
+                        <dd class="text-fg">MP4 H.264 · {{bytes $it.WebSize}}
+                            {{if eq $it.Encoder "copy"}}{{t "(already compatible, not converted again)"}}{{end}}
+                            {{if $it.IsHDR}}{{t "(colors converted from HDR to SDR)"}}{{end}}
+                        </dd>
+                    {{- end}}
+                    <dt>{{t "Uploaded on"}}</dt>
+                    <dd class="text-fg">{{dateTime $it.Created}}</dd>
+                    {{- if gt $it.Duration 0.0}}
+                        <dt>{{t "Duration"}}</dt>
+                        <dd class="text-fg">{{$it.DurationText}}</dd>
+                    {{- end}}
+                    {{- if and $it.IsFailed $it.Error}}
+                        <dt>{{t "Error"}}</dt>
+                        <dd class="whitespace-pre-wrap break-words font-mono text-xs text-red-500">{{$it.Error}}</dd>
+                    {{- end}}
+                </dl>
+                {{- if $it.IsReady}}
+                    <form method="post" action="{{url "/v/" $it.Slug "/reprocess"}}" x-cloak x-show="more"
+                          data-confirm="{{t "Make the browser copy again from the original?"}}">
+                        <button class="mt-3 inline-block text-xs text-muted hover:underline">{{t "Convert again"}}</button>
+                    </form>
+                {{- end}}
+            </div>
+        </div>
+    </div>
+
+    <!-- Up next -->
+    <aside class="shrink-0 px-3 pb-6 sm:px-4 lg:w-[400px] lg:px-0">
+        {{- if .Next}}
+            <h2 class="mb-3 text-base font-semibold">{{t "Up next"}}</h2>
+            <div class="flex flex-col gap-3">
+                {{- range .Next}}
+                    {{template "video_row" (dict "Item" .)}}
+                {{- end}}
+            </div>
+        {{- end}}
+    </aside>
+
+    <!-- Edit -->
+    <div x-cloak x-show="editOpen" class="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center" x-transition.opacity
+         x-on:keydown.escape.window="editOpen = false">
+        <div class="w-full max-w-lg rounded-t-2xl bg-bg p-5 pb-safe shadow-xl sm:rounded-2xl" x-on:click.outside="editOpen = false">
+            <h2 class="text-lg font-semibold">{{t "Edit video"}}</h2>
+            <form method="post" action="{{url "/v/" $it.Slug "/edit"}}" class="mt-4 flex flex-col gap-4">
+                <label class="flex flex-col gap-1.5 text-sm font-medium">
+                    {{t "Title"}}
+                    <input class="input" type="text" name="title" maxlength="255" required value="{{.Title}}">
+                </label>
+                <label class="flex flex-col gap-1.5 text-sm font-medium">
+                    {{t "Description"}}
+                    <textarea class="input min-h-28" name="description" rows="4" placeholder="{{t "Where it was, who is in it, what happened…"}}">{{$it.Description}}</textarea>
+                </label>
+                <div class="flex justify-end gap-2 pb-2">
+                    <button type="button" class="btn" x-on:click="editOpen = false">{{t "Cancel"}}</button>
+                    <button type="submit" class="btn btn-primary">{{t "Save"}}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{{end}}{{end}}

@@ -1,0 +1,55 @@
+{{/* Bottom of the menu: disk space, address to open on a phone and language. */}}
+{{define "sidebar_extra"}}
+<hr class="my-3 border-line">
+{{- if .Disk.OK}}
+    <div class="px-3 py-2 text-xs text-muted">
+        <div class="mb-1.5 flex items-center gap-2 text-fg">
+            {{icon "hard-drive" "size-4"}}
+            <span class="font-medium">{{t "Storage"}}</span>
+        </div>
+        <div class="h-1.5 overflow-hidden rounded-full bg-surface-2">
+            <div class="h-full rounded-full {{if ge .Disk.UsedPct 90}}bg-red-500{{else}}bg-fg/60{{end}}" style="width: {{.Disk.UsedPct}}%"></div>
+        </div>
+        <p class="mt-1.5">{{t "%s free of %s" (bytes .Disk.Free) (bytes .Disk.Total)}}</p>
+    </div>
+{{- end}}
+{{- if .LanURLs}}
+    <div class="px-3 py-2 text-xs text-muted">
+        <div class="mb-1 flex items-center gap-2 text-fg">
+            {{icon "monitor-play" "size-4"}}
+            <span class="font-medium">{{t "Open on your phone"}}</span>
+        </div>
+        {{- range .LanURLs}}
+            <p class="break-all select-all">{{.}}</p>
+        {{- end}}
+        <p class="mt-1">{{t "Connected to the same Wi-Fi."}}</p>
+    </div>
+{{- end}}
+{{- if .Langs}}
+    <div class="flex flex-wrap gap-x-3 gap-y-1 px-3 py-2 text-xs text-muted">
+        {{- range .Langs}}
+            {{- if eq .Code $.Lang.Code}}
+                <span class="font-medium text-fg">{{.Name}}</span>
+            {{- else}}
+                <a class="hover:text-fg hover:underline" href="?lang={{.Code}}" hreflang="{{.Code}}">{{.Name}}</a>
+            {{- end}}
+        {{- end}}
+    </div>
+{{- end}}
+{{end}}
+
+{{/* Floating notice (toast). Disappears after a few seconds. */}}
+{{define "flash"}}
+<div x-data="{ show: true }" x-init="setTimeout(() => show = false, {{if .Undo}}8000{{else}}5000{{end}})" x-show="show" x-transition.opacity.duration.300ms
+     class="pointer-events-auto flex max-w-md items-center gap-3 rounded-xl bg-[#202020] px-4 py-3 text-sm text-white shadow-lg dark:bg-[#f1f1f1] dark:text-[#0f0f0f]"
+     role="status">
+    <span class="{{if eq .Type "error"}}text-red-400 dark:text-red-600{{end}}">{{if eq .Type "success"}}{{icon "check" "size-5"}}{{else if eq .Type "error"}}{{icon "circle-alert" "size-5"}}{{else}}{{icon "info" "size-5"}}{{end}}</span>
+    <span class="flex-1">{{.Message}}</span>
+    {{- if .Undo}}
+        <form method="post" action="{{url "/v/" .Undo "/restore"}}" class="contents">
+            <button class="font-semibold text-sky-400 dark:text-sky-700">{{t "Undo"}}</button>
+        </form>
+    {{- end}}
+    <button type="button" class="opacity-70 hover:opacity-100" x-on:click="show = false" aria-label="{{t "Close"}}">{{icon "x" "size-4"}}</button>
+</div>
+{{end}}

@@ -1,0 +1,43 @@
+{{/* Home page: filters and the video grid. */}}
+{{define "content"}}{{$shortcut := .Shortcut}}{{with .Page}}
+{{- if or (not .IsEmpty) .HasFilter}}
+<div class="sticky top-14 z-20 bg-header backdrop-blur">
+    <div class="no-scrollbar flex gap-3 overflow-x-auto px-3 py-3 sm:px-6">
+        {{- range .Chips}}
+            <a href="{{.URL}}" class="chip {{if .Active}}chip-active{{end}}">{{.Label}}</a>
+        {{- end}}
+    </div>
+</div>
+{{- end}}
+
+{{- if .IsEmpty}}
+    <div class="mx-auto flex max-w-md flex-col items-center px-6 py-20 text-center">
+        <div class="mb-6 flex size-28 items-center justify-center rounded-full bg-surface">
+            {{logo "size-14"}}
+        </div>
+        {{- if .HasFilter}}
+            <h1 class="text-xl font-semibold">{{t "Nothing here"}}</h1>
+            <p class="mt-2 text-muted">{{t "No videos match this filter."}}</p>
+            <a href="{{url "/"}}" class="btn mt-6">{{t "See all"}}</a>
+        {{- else}}
+            <h1 class="text-xl font-semibold">{{t "Your video library is empty"}}</h1>
+            <p class="mt-2 text-muted">{{t "Upload videos from your phone or computer. They stay only here, on your network."}}</p>
+            <a href="{{url "/upload"}}" class="btn btn-brand mt-6 h-11 px-6 text-[15px]">
+                {{icon "upload" "size-5"}} {{t "Upload videos"}}
+            </a>
+            {{- if .FirstLAN}}
+                <p class="mt-8 text-sm text-muted">{{t "On your phone, connected to the same Wi-Fi, open"}}<br>
+                    <span class="select-all font-medium text-fg">{{.FirstLAN}}</span></p>
+            {{- end}}
+        {{- end}}
+    </div>
+{{- else}}
+    <div id="grid" class="grid grid-cols-1 gap-y-6 pb-6 sm:grid-cols-2 sm:gap-x-4 sm:gap-y-10 sm:px-6 lg:grid-cols-3 xl:grid-cols-4 3xl:grid-cols-5">
+        {{- range .Items}}
+            {{template "video_card" .}}
+        {{- end}}
+    </div>
+
+    <div id="more">{{template "home_more_button" .}}</div>
+{{- end}}
+{{end}}{{end}}

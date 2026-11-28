@@ -1,0 +1,369 @@
+package server
+
+import (
+	"net/http"
+	"net/url"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/gabrielsouto/localtube/internal/config"
+	"github.com/gabrielsouto/localtube/internal/store"
+)
+
+var yearRe = regexp.MustCompile(`^\d{4}$`)
+
+type chip struct {
+	Label  string
+	URL    string
+	Active bool
+}
+
+type homePage struct {
+	Items     []*store.Item
+	Chips     []chip
+	HasFilter bool
+	IsEmpty   bool
+	NextURL   string // "More videos"
+	FirstLAN  string
+}
+
+// handleHome is the home page: filters and the video grid.
+func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
+	l := s.lang(r)
+	q := r.URL.Query()
+	year, filter := q.Get("year"), q.Get("filter")
+	if !yearRe.MatchString(year) {
+		year = ""
+	}
+	if filter != "processing" && filter != "hdr" {
+		filter = ""
+	}
+	pageNum, _ := strconv.Atoi(q.Get("page"))
+	pageNum = max(pageNum, 1)
+	per := s.cfg.PageSize
+
+	items, err := s.store.List(store.ListFilter{Year: year, Filter: filter, Limit: per + 1, Offset: (pageNum - 1) * per})
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	p := homePage{HasFilter: year != "" || filter != ""}
+	if len(items) > per {
+		items = items[:per]
+		next := url.Values{"page": {strconv.Itoa(pageNum + 1)}}
+		if year != "" {
+			next.Set("year", year)
+		}
+		if filter != "" {
+			next.Set("filter", filter)
+		}
+		p.NextURL = s.url("/") + "?" + next.Encode()
+	}
+	p.Items = items
+
+	// "More videos" through HTMX: only the next cards
+	if r.Header.Get("HX-Request") != "" && pageNum > 1 {
+		s.renderPartial(w, r, "home_more", p)
+		return
+	}
+
+	pending, err := s.store.CountPending()
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	hasHDR, _ := s.store.HasHDR()
+	years, _ := s.store.Years()
+	if pending > 0 {
+		s.worker.Wake()
+	}
+
+	link := func(k, v string) string {
+		if k == "" {
+			return s.url("/")
+		}
+		return s.url("/") + "?" + url.Values{k: {v}}.Encode()
+	}
+	p.Chips = append(p.Chips, chip{l.T("All"), link("", ""), year == "" && filter == ""})
+	if pending > 0 || filter == "processing" {
+		p.Chips = append(p.Chips, chip{l.T("Converting (%d)", pending), link("filter", "processing"), filter == "processing"})
+	}
+	if hasHDR {
+		p.Chips = append(p.Chips, chip{"HDR", link("filter", "hdr"), filter == "hdr"})
+	}
+	for _, y := range years {
+		p.Chips = append(p.Chips, chip{y, link("year", y), year == y})
+	}
+	p.IsEmpty = len(items) == 0 && pageNum == 1
+	if lan := s.lanURLs(); len(lan) > 0 {
+		p.FirstLAN = lan[0]
+	}
+	s.renderPage(w, r, http.StatusOK, "home", layoutData{Section: "home", Page: p})
+}
+
+// handleSearch shows search results.
+func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
+	l := s.lang(r)
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	var items []*store.Item
+	if q != "" {
+		var err error
+		if items, err = s.store.Search(q, 100); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+	}
+	t := l.T("Search")
+	if q != "" {
+		t = l.T("Search: %s", q)
+	}
+	s.renderPage(w, r, http.StatusOK, "search", layoutData{Title: t, Page: map[string]any{"Query": q, "Items": items}})
+}
+
+// handleTrash is the trash: deleted videos can be restored or permanently deleted.
+func (s *Server) handleTrash(w http.ResponseWriter, r *http.Request) {
+	items, err := s.store.Trash()
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	var total int64
+	for _, it := range items {
+		total += it.OriginalSize + it.WebSize
+	}
+	s.renderPage(w, r, http.StatusOK, "trash", layoutData{Section: "trash", Title: s.lang(r).T("Trash"), Page: map[string]any{
+		"Items": items, "Total": total,
+	}})
+}
+
+type watchPage struct {
+	Item           *store.Item
+	Title          string
+	Next           []*store.Item
+	HasAltOriginal bool
+	UseOriginal    bool
+	Src            string
+	W, H           int
+	Quality        string
+}
+
+// handleWatch is the video page: player, title, actions, description and "Up next".
+func (s *Server) handleWatch(w http.ResponseWriter, r *http.Request) {
+	it, ok := s.item(w, r)
+	if !ok {
+		return
+	}
+	next, err := s.store.Next(it.ID, 24)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(it.OriginalFile), "."))
+	playable := ext == "mov" || ext == "mp4" || ext == "m4v"
+	p := watchPage{Item: it, Title: title(s.lang(r), it), Next: next, Quality: it.QualityLabel(), W: it.Width, H: it.Height}
+	// devices that play HEVC (iPhone, Mac...) get a button to watch the original in full quality
+	p.HasAltOriginal = it.IsReady() && playable && (it.OriginalCodec != "h264" || it.IsHDR)
+	p.UseOriginal = p.HasAltOriginal && r.URL.Query().Get("original") == "1"
+	p.Src = s.mediaURL(it.WebFile)
+	if p.UseOriginal {
+		p.Src = s.mediaURL(it.OriginalFile)
+	}
+	if p.W <= 0 || p.H <= 0 {
+		p.W, p.H = 16, 9
+	}
+	if it.IsPending() {
+		s.worker.Wake()
+	}
+	s.renderPage(w, r, http.StatusOK, "watch", layoutData{Title: p.Title, FullWidth: true, Player: it.IsReady(), Page: p})
+}
+
+// handleFragment returns an updated piece of an item being converted (HTMX polls every 3 s).
+func (s *Server) handleFragment(w http.ResponseWriter, r *http.Request) {
+	it, ok := s.item(w, r)
+	if !ok {
+		return
+	}
+	switch kind := r.PathValue("kind"); kind {
+	case "card":
+		s.renderPartial(w, r, "video_card", it)
+	case "row", "row-large":
+		s.renderPartial(w, r, "video_row", map[string]any{"Item": it, "Large": kind == "row-large"})
+	case "player":
+		if !it.IsPending() {
+			// ready (or failed): reload the page to build the player
+			w.Header().Set("HX-Refresh", "true")
+		}
+		s.renderPartial(w, r, "player_pending", it)
+	default:
+		s.notFound(w, r, "Not found.")
+	}
+}
+
+func (s *Server) handleEdit(w http.ResponseWriter, r *http.Request) {
+	it, ok := s.item(w, r)
+	if !ok {
+		return
+	}
+	l := s.lang(r)
+	t := strings.TrimSpace(r.PostFormValue("title"))
+	desc := strings.TrimSpace(strings.ReplaceAll(r.PostFormValue("description"), "\r\n", "\n"))
+	switch {
+	case t == "":
+		s.setFlash(w, "error", l.T("Give the video a title."), "")
+	case utf8.RuneCountInString(t) > 255:
+		s.setFlash(w, "error", l.T("Title too long."), "")
+	default:
+		if t == title(l, it) && it.Title == "" {
+			t = "" // unchanged automatic title: keep it automatic (and translated)
+		}
+		if err := s.store.Update(it.ID, store.Fields{"title": t, "description": desc}); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		s.setFlash(w, "success", l.T("Changes saved."), "")
+	}
+	http.Redirect(w, r, s.url("/v/"+it.Slug), http.StatusSeeOther)
+}
+
+func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
+	it, ok := s.item(w, r)
+	if !ok {
+		return
+	}
+	if err := s.store.Update(it.ID, store.Fields{"deleted": s.store.Now()}); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.setFlash(w, "success", s.lang(r).T("Video moved to the trash."), it.Slug)
+	http.Redirect(w, r, s.url("/"), http.StatusSeeOther)
+}
+
+func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
+	it, ok := s.item(w, r)
+	if !ok {
+		return
+	}
+	if err := s.store.Update(it.ID, store.Fields{"deleted": (*time.Time)(nil)}); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.setFlash(w, "success", s.lang(r).T("Video restored."), "")
+	s.redirectBack(w, r, s.url("/v/"+it.Slug))
+}
+
+func (s *Server) handleDestroy(w http.ResponseWriter, r *http.Request) {
+	it, ok := s.item(w, r)
+	if !ok {
+		return
+	}
+	l := s.lang(r)
+	if it.Deleted == nil {
+		s.setFlash(w, "error", l.T("Move the video to the trash before deleting it permanently."), "")
+		http.Redirect(w, r, s.url("/v/"+it.Slug), http.StatusSeeOther)
+		return
+	}
+	// if it is converting right now, stop FFmpeg before deleting the files
+	s.worker.Cancel(it.ID)
+	if err := s.lib.Destroy(it); err != nil {
+		s.log.Error("destroy", "slug", it.Slug, "err", err)
+		s.setFlash(w, "error", l.T("Some files could not be deleted. Try again in a moment."), "")
+		http.Redirect(w, r, s.url("/trash"), http.StatusSeeOther)
+		return
+	}
+	s.setFlash(w, "success", l.T("Video permanently deleted."), "")
+	http.Redirect(w, r, s.url("/trash"), http.StatusSeeOther)
+}
+
+func (s *Server) handleReprocess(w http.ResponseWriter, r *http.Request) {
+	it, ok := s.item(w, r)
+	if !ok {
+		return
+	}
+	if it.Status != store.StatusProcessing {
+		if err := s.store.Requeue(it.ID); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		s.worker.Wake()
+		s.setFlash(w, "success", s.lang(r).T("Video sent back for conversion."), "")
+	}
+	http.Redirect(w, r, s.url("/v/"+it.Slug), http.StatusSeeOther)
+}
+
+// handleUploadPage is the upload page (resumable uploads) and the conversion queue.
+func (s *Server) handleUploadPage(w http.ResponseWriter, r *http.Request) {
+	_ = s.storage.EnsureDirs()
+	queue, err := s.store.Queue()
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	accept := "video/*"
+	for _, e := range config.VideoExtensions {
+		accept += ",." + e
+	}
+	cfg := map[string]any{
+		"tusUrl":     s.url("/api/tus/"),
+		"checkUrl":   s.url("/api/uploads/check"),
+		"uploadUrl":  s.url("/api/uploads/"),
+		"statusUrl":  s.url("/api/status"),
+		"watchUrl":   s.url("/v/"),
+		"chunkSize":  s.cfg.ChunkSize,
+		"maxSize":    s.cfg.MaxUploadBytes,
+		"extensions": config.VideoExtensions,
+	}
+	var firstLAN string
+	if lan := s.lanURLs(); len(lan) > 0 {
+		firstLAN = lan[0]
+	}
+	s.renderPage(w, r, http.StatusOK, "upload", layoutData{Section: "upload", Title: s.lang(r).T("Upload videos"), Page: map[string]any{
+		"Queue": queue, "Config": cfg, "Accept": accept, "FirstLAN": firstLAN, "MaxSize": s.cfg.MaxUploadBytes,
+	}})
+}
+
+// handleShortcutHelp is the step-by-step guide to build the iPhone Shortcut.
+func (s *Server) handleShortcutHelp(w http.ResponseWriter, r *http.Request) {
+	endpoint := s.baseURL(r) + "api/shortcut"
+	// on the phone the address must be the computer's IP (not "localhost")
+	if strings.Contains(endpoint, "//localhost") || strings.Contains(endpoint, "//127.0.0.1") || strings.Contains(endpoint, "//[::1]") {
+		if lan := s.lanURLs(); len(lan) > 0 {
+			endpoint = lan[0] + "api/shortcut"
+		}
+	}
+	s.renderPage(w, r, http.StatusOK, "shortcut", layoutData{Section: "shortcut", Title: s.lang(r).T("iPhone Shortcut"), Page: map[string]any{
+		"Endpoint": endpoint, "Key": s.shortcutKey,
+	}})
+}
+
+// handleManifest is the web app manifest ("Add to Home Screen" on iPhone/Android).
+func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
+	l := s.lang(r)
+	icon := func(name, size, purpose string) map[string]string {
+		m := map[string]string{"src": s.url("/static/img/" + name), "sizes": size, "type": "image/png"}
+		if purpose != "" {
+			m["purpose"] = purpose
+		}
+		return m
+	}
+	w.Header().Set("Content-Type", "application/manifest+json")
+	writeJSONBody(w, map[string]any{
+		"name":             s.cfg.Name,
+		"short_name":       s.cfg.Name,
+		"description":      l.T("Your videos, on your home network."),
+		"lang":             l.Code,
+		"start_url":        s.cfg.BasePath,
+		"scope":            s.cfg.BasePath,
+		"display":          "standalone",
+		"background_color": "#0f0f0f",
+		"theme_color":      "#0f0f0f",
+		"icons": []map[string]string{
+			icon("icon-192.png", "192x192", ""),
+			icon("icon-512.png", "512x512", ""),
+			icon("icon-maskable-512.png", "512x512", "maskable"),
+		},
+	})
+}

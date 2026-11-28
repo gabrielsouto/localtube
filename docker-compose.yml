@@ -1,0 +1,27 @@
+# LocalTube with Docker Compose.
+#
+#   docker compose up -d --build     start (and restart with the computer)
+#   docker compose logs -f           follow what is happening
+#   docker compose down              stop
+#
+# Open http://localhost:8090 on this computer or http://<computer IP>:8090 on your phone.
+services:
+  localtube:
+    build: .
+    image: localtube:latest
+    container_name: localtube
+    restart: unless-stopped
+    ports:
+      - "8090:8090"
+    environment:
+      TZ: UTC # your time zone, e.g. America/New_York or Europe/Lisbon
+      # The container can't see the computer's network address, so tell it here. It is shown
+      # in "Open on your phone" and on the iPhone Shortcut page:
+      # LOCALTUBE_PUBLIC_URL: http://192.168.0.10:8090
+      # Any other setting (see "localtube config"), for example:
+      # LOCALTUBE_LANG: pt-BR
+      # LOCALTUBE_PASSWORD: change-me
+      # LOCALTUBE_MAX_UPLOAD_GB: 20
+    volumes:
+      # database (localtube.db), videos (media/), logs and cache
+      - ./data:/data

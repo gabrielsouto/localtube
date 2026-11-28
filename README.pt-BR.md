@@ -1,0 +1,147 @@
+# LocalTube
+
+**Um YouTube particular para a rede de casa.** Envie vídeos do celular pelo Wi-Fi e assista em qualquer
+aparelho, sem mandar nada para a internet.
+
+O LocalTube é um único programa (Go, com o site embutido) mais o [FFmpeg](https://ffmpeg.org). Ele
+guarda os arquivos originais intactos e gera uma cópia que toca em qualquer navegador, inclusive vídeos
+HDR e Dolby Vision do iPhone.
+
+[English](README.md)
+
+![Página inicial](docs/screenshots/home-light-pt.jpg)
+
+![No celular](docs/screenshots/phones.jpg)
+
+## Recursos
+
+- **Envio retomável** pelo navegador (protocolo [tus](https://tus.io)): se o Wi-Fi cair, a tela bloquear
+  ou a página recarregar, o envio continua do último byte, até a partir de outro aparelho. Vídeos
+  repetidos são detectados e o envio pode ser cancelado.
+- **Atalho do iPhone**: mande vídeos direto do Compartilhar da Fotos, com o arquivo original HEVC/HDR,
+  sem deixar o Safari aberto. O app mostra o passo a passo.
+- **Conversão automática** para MP4 H.264 (até 1080p), que toca em qualquer lugar. HDR (HLG, Dolby
+  Vision, HDR10) vira SDR com cores naturais. Vídeos já compatíveis são só reempacotados. Data de
+  gravação, rotação e áudio são preservados.
+- **Intel Quick Sync**: com GPU Intel, a conversão roda nela (2 a 3 vezes mais rápida em vídeos SDR, bem
+  menos CPU), voltando sozinha para o processador se algo falhar.
+- **Interface no estilo do YouTube**: grade com filtros por ano e HDR, busca, página do vídeo com "A
+  seguir", continua de onde parou, tema claro e escuro, layout de celular, instalável como app.
+- **Assista o original** em qualidade máxima em aparelhos que tocam HEVC (iPhone, Mac), ou baixe.
+- **Lixeira**: vídeos excluídos podem ser restaurados; só "Apagar de vez" remove os arquivos.
+- **Inglês e português**, escolhido pelo navegador ou fixo na configuração.
+- **Particular por padrão**: só responde na rede local; senha opcional.
+- **Um executável**, sem servidor de banco de dados: SQLite, sem CGO. Roda em Windows, Linux e macOS, ou
+  no Docker.
+
+## Começar
+
+### Requisitos
+
+- **FFmpeg** com `ffprobe`, `libx264` e `zscale` (para HDR). As versões comuns têm:
+  `winget install Gyan.FFmpeg` no Windows, `brew install ffmpeg` no macOS, `apt install ffmpeg` no
+  Debian/Ubuntu. Se não estiver no PATH, informe `LOCALTUBE_FFMPEG` e `LOCALTUBE_FFPROBE`.
+
+### Executável
+
+Baixe um executável nas [releases](https://github.com/gabrielsouto/localtube/releases) ou compile
+(Go 1.26 ou mais novo):
+
+```sh
+go install github.com/gabrielsouto/localtube@latest
+localtube
+```
+
+Abra http://localhost:8090. No celular, conectado no mesmo Wi-Fi, use o endereço que aparece no menu
+lateral em "Abrir no celular" (por exemplo `http://192.168.0.10:8090/`).
+
+No Windows, permita o LocalTube no firewall quando ele perguntar, senão o celular não consegue abrir.
+
+Tudo fica em `./data`: o banco `localtube.db`, os vídeos em `media/` (originais, cópias para navegador e
+miniaturas) e os logs em `logs/`.
+
+### Docker
+
+```sh
+docker compose up -d --build
+```
+
+Veja o [docker-compose.yml](docker-compose.yml). O contêiner não enxerga o endereço do computador na
+rede, então informe `LOCALTUBE_PUBLIC_URL` (por exemplo `http://192.168.0.10:8090`) para o celular ver o
+endereço certo. No Linux, crie a pasta `data` antes de subir (`mkdir data`), para ela pertencer ao seu
+usuário (o contêiner roda como uid 1000). Dentro do contêiner o Quick Sync não é usado.
+
+## Configuração
+
+Cada opção pode vir (a última vale) do padrão, de um arquivo de configuração, de uma variável de
+ambiente e, para as mais comuns, da linha de comando (`localtube serve -h`).
+
+O arquivo é o `localtube.conf` na pasta atual ou na pasta de dados (ou `-config <arquivo>`), com linhas
+`nome = valor`. `localtube config` imprime um exemplo completo com todas as opções, também em
+[localtube.example.conf](localtube.example.conf). A tabela com todas as opções está no
+[README em inglês](README.md#configuration). As mais usadas:
+
+| Opção | Variável | Padrão | Para quê |
+|---|---|---|---|
+| `addr` | `LOCALTUBE_ADDR` | `:8090` | Endereço e porta do servidor. |
+| `data` | `LOCALTUBE_DATA` | `data` | Pasta do banco, dos logs e, por padrão, dos vídeos. |
+| `media` | `LOCALTUBE_MEDIA` | | Pasta dos vídeos (ex.: outro disco). |
+| `lang` | `LOCALTUBE_LANG` | `auto` | Idioma: `auto` (do navegador), `en` ou `pt-BR`. |
+| `tz` | `LOCALTUBE_TZ` | do sistema | Fuso horário, ex.: `America/Sao_Paulo`. |
+| `encoder` | `LOCALTUBE_ENCODER` | `auto` | `auto` usa o Intel Quick Sync quando houver; `libx264` só o processador. |
+| `max_upload_gb` | `LOCALTUBE_MAX_UPLOAD_GB` | `0` | Maior vídeo aceito, em GB (0 = sem limite). |
+| `password` | `LOCALTUBE_PASSWORD` | | Senha de acesso (vazia = sem login). |
+| `public_url` | `LOCALTUBE_PUBLIC_URL` | | Endereço mostrado para o celular (Docker, proxy). |
+| `lan_only` | `LOCALTUBE_LAN_ONLY` | `true` | Responder só a nomes da rede local. |
+| `shortcut` | `LOCALTUBE_SHORTCUT` | `true` | Liga o Atalho do iPhone. |
+
+## Como funciona
+
+1. **Envio.** O navegador manda o vídeo em partes pelo protocolo tus. Antes de cada arquivo, o LocalTube
+   confere se ele já está na biblioteca (mesmo nome e tamanho) e se há um envio inacabado dele, para
+   continuar. Um vigia recomeça partes que travam (o Safari do iPhone pode deixar uma conexão pendurada
+   ao ir para segundo plano).
+2. **Original guardado.** O arquivo chega intacto em `media/originals/`.
+3. **Conversão.** Um conversor dentro do programa converte um vídeo por vez para `media/web/` e gera a
+   miniatura em `media/thumbs/`, com prioridade baixa para o computador continuar respondendo bem.
+   - Vídeo H.264 SDR até 1080p é só reempacotado, sem perder qualidade.
+   - HDR (HLG, Dolby Vision, PQ) é convertido para SDR BT.709 com a curva Mobius, que mantém pele e céu
+     parecidos com o original.
+   - Com Quick Sync, vídeo SDR é decodificado, reduzido e codificado na GPU. HDR é decodificado e
+     reduzido na GPU, e as cores passam por um LUT 3D que o FFmpeg gera a partir do caminho por
+     processador, então a imagem fica igual. Se a GPU falhar com um vídeo, ele é refeito pelo processador.
+4. **Assistir.** A página do vídeo toca a cópia H.264 com avanço e retrocesso (HTTP Range). Os cards e a
+   página do vídeo se atualizam sozinhos durante a conversão.
+
+## Atalho do iPhone
+
+O Safari pausa o envio quando sai da tela. Para mandar vídeos direto da Fotos, com o arquivo original,
+monte o Atalho descrito na página **Atalho do iPhone** do LocalTube (`/shortcut`). Ele faz
+`PUT /api/shortcut` com o vídeo inteiro no corpo e os cabeçalhos `X-LocalTube-Key` (mostrado na página)
+e, opcionalmente, `X-Filename`.
+
+## Comandos
+
+```sh
+localtube                            # inicia (o mesmo que "localtube serve")
+localtube serve -addr :9000 -lang pt-BR
+localtube import ~/Videos/Viagem     # importa uma pasta (copia; -move move os arquivos)
+localtube config > localtube.conf    # arquivo de configuração com todas as opções
+localtube version
+```
+
+## Segurança
+
+O LocalTube foi feito para a rede de casa. Por padrão ele só responde a nomes da rede local (localhost,
+IPs privados, nomes `.local`), recusa formulários vindos de outros sites e não tem login: quem estiver no
+seu Wi-Fi e souber o endereço consegue ver, enviar e excluir vídeos. Use `LOCALTUBE_PASSWORD` para exigir
+senha (o Atalho do iPhone continua usando a chave própria). Para abrir na internet, use um proxy reverso
+com HTTPS, `LOCALTUBE_ALLOWED_HOSTS` e senha.
+
+## Desenvolvimento
+
+Veja a seção [Development](README.md#development) do README em inglês.
+
+## Licença
+
+[MIT](LICENSE)
