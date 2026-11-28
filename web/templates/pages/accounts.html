@@ -1,0 +1,63 @@
+{{/* Administration: every account, new channels, passwords and administrators. */}}
+{{define "content"}}{{with .Page}}{{$me := .Me}}{{$f := .Form}}
+<div class="mx-auto max-w-3xl px-3 py-6 sm:px-6">
+    <h1 class="text-2xl font-semibold">{{t "Accounts"}}</h1>
+    <p class="mt-1 text-sm text-muted">
+        {{- if eq .Signup "open"}}
+            {{t "Anyone on your network can create a channel. To allow only administrators, set signup = admin."}}
+        {{- else}}
+            {{t "Only administrators create channels (signup = admin)."}}
+        {{- end}}
+    </p>
+
+    <div class="mt-6 flex flex-col divide-y divide-line rounded-2xl bg-surface">
+        {{- range .Users}}
+            <div class="flex flex-wrap items-center gap-3 p-3" x-data="{ reset: false }">
+                <a href="{{url "/c/" .Handle}}" class="flex min-w-0 flex-1 items-center gap-3">
+                    {{template "avatar" (dict "User" . "Class" "size-10 text-base")}}
+                    <span class="min-w-0">
+                        <span class="flex items-center gap-2 font-medium">
+                            <span class="truncate">{{.Name}}</span>
+                            {{- if .IsAdmin}}<span class="badge bg-sky-500/15 text-sky-600 dark:text-sky-400">{{t "Admin"}}</span>{{end}}
+                        </span>
+                        <span class="block text-xs text-muted">@{{.Handle}} · {{videoCount .Videos}}</span>
+                    </span>
+                </a>
+                <div class="flex gap-2">
+                    <button type="button" class="btn h-8" x-on:click="reset = !reset">{{icon "key-round" "size-4"}} {{t "Password"}}</button>
+                    {{- if ne .ID $me.ID}}
+                        <form method="post" action="{{url "/accounts/" .ID "/admin"}}" class="contents"
+                              data-confirm="{{if .IsAdmin}}{{t "Remove administrator rights from @%s?" .Handle}}{{else}}{{t "Make @%s an administrator? Administrators can change and delete any video." .Handle}}{{end}}">
+                            <button class="btn h-8">{{icon "shield-user" "size-4"}} {{if .IsAdmin}}{{t "Remove admin"}}{{else}}{{t "Make admin"}}{{end}}</button>
+                        </form>
+                    {{- end}}
+                </div>
+                <form x-cloak x-show="reset" method="post" action="{{url "/accounts/" .ID "/password"}}" class="flex w-full gap-2">
+                    <input class="input h-9 py-1" type="text" name="password" required minlength="6" autocomplete="off"
+                           placeholder="{{t "New password for @%s" .Handle}}">
+                    <button class="btn btn-primary h-9 shrink-0">{{t "Set"}}</button>
+                </form>
+            </div>
+        {{- end}}
+    </div>
+
+    <form method="post" action="{{url "/accounts"}}" class="mt-8 flex flex-col gap-4 rounded-2xl bg-surface p-4"
+          x-data="channelForm({{json $f.Name}}, {{json $f.Handle}})">
+        <h2 class="font-semibold">{{t "New channel"}}</h2>
+        {{template "form_error" $f.Error}}
+        {{template "channel_fields"}}
+        <label class="flex flex-col gap-1.5 text-sm font-medium">
+            {{t "Password"}}
+            <input class="input" type="text" name="password" required minlength="6" autocomplete="off">
+            <span class="text-xs font-normal text-muted">{{t "Give it to the person. They can change it later in Customize channel."}}</span>
+        </label>
+        <label class="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="admin" value="1" class="size-4 accent-[var(--color-brand)]" {{if $f.Admin}}checked{{end}}>
+            {{t "Administrator (can change and delete any video, and manage accounts)"}}
+        </label>
+        <div class="flex justify-end">
+            <button class="btn btn-primary">{{icon "user-plus" "size-4"}} {{t "Create channel"}}</button>
+        </div>
+    </form>
+</div>
+{{end}}{{end}}

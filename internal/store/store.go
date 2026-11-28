@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -18,6 +19,9 @@ const TimeLayout = "2006-01-02 15:04:05"
 type Store struct {
 	db  *sql.DB
 	loc *time.Location
+
+	usersMu sync.Mutex
+	users   map[int64]*User // cache of every account (a home has few); nil = reload
 }
 
 // Open opens (or creates) the database and applies pending migrations.
@@ -124,6 +128,30 @@ var migrations = []string{
 		key TEXT PRIMARY KEY,
 		value TEXT NOT NULL
 	);`,
+	// 2: accounts, each one a channel that owns its videos
+	`CREATE TABLE users (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		handle TEXT NOT NULL UNIQUE COLLATE NOCASE,
+		name TEXT NOT NULL,
+		bio TEXT NOT NULL DEFAULT '',
+		password_hash TEXT NOT NULL,
+		is_admin INTEGER NOT NULL DEFAULT 0,
+		upload_key TEXT NOT NULL UNIQUE,
+		avatar_file TEXT NOT NULL DEFAULT '',
+		banner_file TEXT NOT NULL DEFAULT '',
+		joined TEXT NOT NULL,
+		updated TEXT NOT NULL
+	);
+	CREATE TABLE sessions (
+		id TEXT PRIMARY KEY,
+		user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+		created TEXT NOT NULL,
+		expires TEXT NOT NULL
+	);
+	CREATE INDEX sessions_user ON sessions (user_id);
+	ALTER TABLE media_items ADD COLUMN user_id INTEGER REFERENCES users (id);
+	CREATE INDEX media_items_user ON media_items (user_id, deleted);
+	ALTER TABLE uploads ADD COLUMN user_id INTEGER;`,
 }
 
 func (s *Store) migrate() error {

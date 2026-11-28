@@ -14,11 +14,13 @@ import (
 //	originals/  original file, untouched (e.g. an iPhone HEVC .MOV)
 //	web/        H.264 copy that plays in any browser
 //	thumbs/     thumbnails
+//	channels/   channel pictures (avatar and banner)
 //	.incoming/  uploads in progress (never served)
 const (
 	Originals = "originals"
 	Web       = "web"
 	Thumbs    = "thumbs"
+	Channels  = "channels"
 	Incoming  = ".incoming"
 )
 
@@ -75,7 +77,7 @@ func (s *Storage) Remove(rel string) error {
 
 // EnsureDirs creates the folders if needed.
 func (s *Storage) EnsureDirs() error {
-	for _, d := range []string{Originals, Web, Thumbs, Incoming} {
+	for _, d := range []string{Originals, Web, Thumbs, Channels, Incoming} {
 		if err := os.MkdirAll(filepath.Join(s.Base, d), 0o755); err != nil {
 			return fmt.Errorf("could not create folder %s: %w", d, err)
 		}

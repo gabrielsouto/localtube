@@ -1,0 +1,105 @@
+{{/* Channel settings: name, @handle, description, pictures and password. */}}
+{{define "content"}}{{with .Page}}{{$ch := .Channel}}
+<div class="mx-auto max-w-2xl px-3 py-6 sm:px-6">
+    <div class="flex items-center justify-between gap-4">
+        <h1 class="text-2xl font-semibold">{{t "Customize channel"}}</h1>
+        <a href="{{url "/c/" $ch.Handle}}" class="btn">{{t "View channel"}}</a>
+    </div>
+
+    <form method="post" action="{{url "/settings"}}" enctype="multipart/form-data" class="mt-6 flex flex-col gap-6"
+          x-data="channelForm({{json $ch.Name}}, {{json $ch.Handle}}, true)">
+        <!-- Pictures -->
+        <section class="rounded-2xl bg-surface p-4" x-data="{ avatar: '', banner: '', noAvatar: false, noBanner: false }">
+            <h2 class="font-semibold">{{t "Pictures"}}</h2>
+
+            <div class="mt-4 flex items-center gap-4">
+                <div class="relative">
+                    <template x-if="avatar"><img x-bind:src="avatar" alt="" class="size-20 rounded-full object-cover"></template>
+                    <div x-show="!avatar && !noAvatar">{{template "avatar" (dict "User" $ch "Class" "size-20 text-3xl")}}</div>
+                    <div x-cloak x-show="!avatar && noAvatar" class="flex size-20 items-center justify-center rounded-full bg-surface-2 text-muted">{{icon "circle-user-round" "size-10"}}</div>
+                </div>
+                <div class="min-w-0 flex-1 text-sm">
+                    <p class="font-medium">{{t "Channel picture"}}</p>
+                    <p class="text-xs text-muted">{{t "Shown next to your videos. A square photo works best."}}</p>
+                    <div class="mt-2 flex flex-wrap gap-2">
+                        <label class="btn h-8 cursor-pointer bg-bg">
+                            {{icon "camera" "size-4"}} {{t "Change"}}
+                            <input type="file" name="avatar" accept="image/*" class="sr-only"
+                                   x-on:change="avatar = $event.target.files[0] ? URL.createObjectURL($event.target.files[0]) : ''; noAvatar = false">
+                        </label>
+                        {{- if $ch.AvatarFile}}
+                            <label class="btn h-8 cursor-pointer bg-bg" x-bind:class="noAvatar && 'ring-1 ring-red-500'">
+                                <input type="checkbox" name="remove_avatar" value="1" class="sr-only" x-model="noAvatar" x-on:change="avatar = ''">
+                                {{icon "trash-2" "size-4"}} {{t "Remove"}}
+                            </label>
+                        {{- end}}
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-6 text-sm">
+                <p class="font-medium">{{t "Banner"}}</p>
+                <p class="text-xs text-muted">{{t "The wide picture at the top of your channel."}}</p>
+                <div class="mt-2 aspect-[6/1] overflow-hidden rounded-xl bg-surface-2">
+                    <template x-if="banner"><img x-bind:src="banner" alt="" class="size-full object-cover"></template>
+                    {{- with bannerURL $ch}}
+                        <img x-show="!banner && !noBanner" src="{{.}}" alt="" class="size-full object-cover">
+                    {{- end}}
+                </div>
+                <div class="mt-2 flex flex-wrap gap-2">
+                    <label class="btn h-8 cursor-pointer bg-bg">
+                        {{icon "image-plus" "size-4"}} {{if $ch.BannerFile}}{{t "Change"}}{{else}}{{t "Add"}}{{end}}
+                        <input type="file" name="banner" accept="image/*" class="sr-only"
+                               x-on:change="banner = $event.target.files[0] ? URL.createObjectURL($event.target.files[0]) : ''; noBanner = false">
+                    </label>
+                    {{- if $ch.BannerFile}}
+                        <label class="btn h-8 cursor-pointer bg-bg" x-bind:class="noBanner && 'ring-1 ring-red-500'">
+                            <input type="checkbox" name="remove_banner" value="1" class="sr-only" x-model="noBanner" x-on:change="banner = ''">
+                            {{icon "trash-2" "size-4"}} {{t "Remove"}}
+                        </label>
+                    {{- end}}
+                </div>
+            </div>
+        </section>
+
+        <!-- Name, handle, description -->
+        <section class="flex flex-col gap-4 rounded-2xl bg-surface p-4">
+            <h2 class="font-semibold">{{t "Basic info"}}</h2>
+            {{template "channel_fields"}}
+            <label class="flex flex-col gap-1.5 text-sm font-medium">
+                {{t "Description"}}
+                <textarea class="input min-h-24" name="bio" rows="3" maxlength="1000"
+                          placeholder="{{t "Tell people what your channel is about"}}">{{$ch.Bio}}</textarea>
+            </label>
+        </section>
+
+        <div class="flex justify-end gap-2">
+            <a href="{{url "/c/" $ch.Handle}}" class="btn">{{t "Cancel"}}</a>
+            <button class="btn btn-primary">{{t "Save"}}</button>
+        </div>
+    </form>
+
+    <!-- Password -->
+    <form method="post" action="{{url "/settings/password"}}" class="mt-8 flex flex-col gap-4 rounded-2xl bg-surface p-4">
+        <h2 class="font-semibold">{{t "Change password"}}</h2>
+        <input type="text" name="username" value="{{$ch.Handle}}" autocomplete="username" class="hidden" aria-hidden="true" tabindex="-1">
+        <label class="flex flex-col gap-1.5 text-sm font-medium">
+            {{t "Current password"}}
+            <input class="input" type="password" name="current" required autocomplete="current-password">
+        </label>
+        <div class="grid gap-4 sm:grid-cols-2">
+            <label class="flex flex-col gap-1.5 text-sm font-medium">
+                {{t "New password"}}
+                <input class="input" type="password" name="password" required minlength="6" autocomplete="new-password">
+            </label>
+            <label class="flex flex-col gap-1.5 text-sm font-medium">
+                {{t "Password again"}}
+                <input class="input" type="password" name="password2" required minlength="6" autocomplete="new-password">
+            </label>
+        </div>
+        <div class="flex justify-end">
+            <button class="btn btn-primary">{{t "Change password"}}</button>
+        </div>
+    </form>
+</div>
+{{end}}{{end}}

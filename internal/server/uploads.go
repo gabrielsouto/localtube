@@ -102,8 +102,32 @@ func (s *Server) langFromHeader(h http.Header) *i18n.Lang {
 	return i18n.FromAcceptLanguage(h.Get("Accept-Language"), i18n.English)
 }
 
+// tusAuth lets only signed-in accounts upload, and each one touch only its own uploads.
+func (s *Server) tusAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u := currentUser(r)
+		if u == nil {
+			writeText(w, http.StatusUnauthorized, s.lang(r).T("Sign in to continue."))
+			return
+		}
+		id := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/tus/"), "/")
+		if id != "" {
+			up, err := s.store.GetUpload(id)
+			if err == nil && up.UserID != u.ID && !u.IsAdmin {
+				writeText(w, http.StatusForbidden, s.lang(r).T("This upload belongs to another channel."))
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func (s *Server) tusPreCreate(ev tusd.HookEvent) (tusd.HTTPResponse, tusd.FileInfoChanges, error) {
 	l := s.langFromHeader(ev.HTTPRequest.Header)
+	u, _ := ev.Context.Value(userKey).(*store.User)
+	if u == nil {
+		return tusd.HTTPResponse{}, tusd.FileInfoChanges{}, tusd.NewError("ERR_LOGIN", l.T("Sign in to continue."), http.StatusUnauthorized)
+	}
 	name := media.CleanName(ev.Upload.MetaData["filename"], 255)
 	size := ev.Upload.Size
 	if ev.Upload.SizeIsDeferred {
@@ -117,7 +141,7 @@ func (s *Server) tusPreCreate(ev tusd.HookEvent) (tusd.HTTPResponse, tusd.FileIn
 		mime = mime[:100]
 	}
 	id := uuid.NewString()
-	if err := s.store.CreateUpload(id, name, size, mime); err != nil {
+	if err := s.store.CreateUpload(id, name, size, mime, u.ID); err != nil {
 		return tusd.HTTPResponse{}, tusd.FileInfoChanges{}, err
 	}
 	return tusd.HTTPResponse{}, tusd.FileInfoChanges{ID: id, MetaData: tusd.MetaData{"filename": name, "filetype": mime}}, nil
@@ -130,7 +154,7 @@ func (s *Server) tusPreFinish(ev tusd.HookEvent) (tusd.HTTPResponse, error) {
 	if err != nil {
 		return tusd.HTTPResponse{}, fmt.Errorf("upload %s: %w", id, err)
 	}
-	it, err := s.lib.AddFile(ev.Upload.Storage["Path"], up.Filename, true)
+	it, err := s.lib.AddFile(ev.Upload.Storage["Path"], up.Filename, true, up.UserID)
 	if err != nil {
 		return tusd.HTTPResponse{}, tusd.NewError("ERR_SAVE", err.Error(), http.StatusInternalServerError)
 	}
@@ -149,6 +173,10 @@ func (s *Server) incomingPath(id string) string {
 // handleUploadCheck runs before every upload.
 func (s *Server) handleUploadCheck(w http.ResponseWriter, r *http.Request) {
 	l := s.lang(r)
+	u, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
 	var req struct {
 		Filename string `json:"filename"`
 		Size     int64  `json:"size"`
@@ -162,7 +190,7 @@ func (s *Server) handleUploadCheck(w http.ResponseWriter, r *http.Request) {
 
 	// Same file (name and size) already in the library? Avoids duplicates by accident.
 	if !req.Force && name != "" && req.Size > 0 {
-		dup, err := s.store.FindDuplicate(name, req.Size)
+		dup, err := s.store.FindDuplicate(name, req.Size, u.ID)
 		if err != nil {
 			s.serverError(w, r, err)
 			return
@@ -178,7 +206,7 @@ func (s *Server) handleUploadCheck(w http.ResponseWriter, r *http.Request) {
 	// Started before (on this or another device)? Continue where it stopped.
 	resp := map[string]any{"filename": name}
 	var received int64
-	if up, err := s.store.FindResumable(name, req.Size); err != nil {
+	if up, err := s.store.FindResumable(name, req.Size, u.ID); err != nil {
 		s.serverError(w, r, err)
 		return
 	} else if up != nil {
@@ -206,7 +234,14 @@ func (s *Server) handleUploadCheck(w http.ResponseWriter, r *http.Request) {
 // handleUploadStatus tells whether an upload finished and which video it became.
 func (s *Server) handleUploadStatus(w http.ResponseWriter, r *http.Request) {
 	l := s.lang(r)
+	u, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
 	up, err := s.store.GetUpload(r.PathValue("id"))
+	if err == nil && up.UserID != u.ID && !u.IsAdmin {
+		err = store.ErrNotFound
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": l.T("Upload not found.")})
 		return
@@ -232,11 +267,19 @@ func (s *Server) handleUploadStatus(w http.ResponseWriter, r *http.Request) {
 
 // handleShortcut receives a whole video from the iOS Shortcut (PUT with the file as the body).
 // The file goes straight to disk, without passing through memory. The answer is plain text,
-// which the Shortcut shows in a notification.
+// which the Shortcut shows in a notification. The key says which channel receives the video.
 func (s *Server) handleShortcut(w http.ResponseWriter, r *http.Request) {
 	l := s.lang(r)
-	key := r.Header.Get("X-LocalTube-Key")
-	if s.shortcutKey == "" || subtle.ConstantTimeCompare([]byte(key), []byte(s.shortcutKey)) != 1 {
+	key := strings.TrimSpace(r.Header.Get("X-LocalTube-Key"))
+	var ownerID int64
+	if owner, err := s.store.UserByUploadKey(key); err == nil {
+		ownerID = owner.ID
+	} else if key != "" && s.shortcutKey != "" && subtle.ConstantTimeCompare([]byte(key), []byte(s.shortcutKey)) == 1 {
+		// old shared key: the first administrator's channel (or no channel yet)
+		if admin, err := s.store.FirstAdmin(); err == nil && admin != nil {
+			ownerID = admin.ID
+		}
+	} else {
 		writeText(w, http.StatusForbidden, "LocalTube: "+l.T("invalid key. Check the X-LocalTube-Key header in the Shortcut."))
 		return
 	}
@@ -308,12 +351,12 @@ func (s *Server) handleShortcut(w http.ResponseWriter, r *http.Request) {
 		name += "." + ext
 	}
 
-	if dup, err := s.store.FindDuplicate(name, size); err == nil && dup != nil {
+	if dup, err := s.store.FindDuplicate(name, size, ownerID); err == nil && dup != nil {
 		os.Remove(tmp)
 		writeText(w, http.StatusOK, "LocalTube: "+l.T("%s was already in the library.", name))
 		return
 	}
-	if _, err := s.lib.AddFile(tmp, name, true); err != nil {
+	if _, err := s.lib.AddFile(tmp, name, true, ownerID); err != nil {
 		fail(http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -406,7 +449,7 @@ var mediaTypes = map[string]string{
 // handleMedia serves videos and thumbnails with Range support (seeking in the player).
 func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 	dir, file := r.PathValue("dir"), r.PathValue("file")
-	if (dir != media.Originals && dir != media.Web && dir != media.Thumbs) || strings.HasPrefix(file, ".") || strings.HasSuffix(file, ".part") {
+	if (dir != media.Originals && dir != media.Web && dir != media.Thumbs && dir != media.Channels) || strings.HasPrefix(file, ".") || strings.HasSuffix(file, ".part") {
 		http.NotFound(w, r)
 		return
 	}
@@ -429,7 +472,7 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 	if ct, ok := mediaTypes[strings.ToLower(filepath.Ext(file))]; ok {
 		w.Header().Set("Content-Type", ct)
 	}
-	if dir == media.Thumbs && r.URL.Query().Get("v") != "" {
+	if (dir == media.Thumbs || dir == media.Channels) && r.URL.Query().Get("v") != "" {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	} else {
 		w.Header().Set("Cache-Control", "no-cache")

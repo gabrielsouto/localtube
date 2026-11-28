@@ -19,11 +19,16 @@ Dolby Vision videos from iPhones.
 
 ## Features
 
+- **A channel for each person**: everyone in the house signs in and uploads to their own channel, with a
+  name, @handle, picture, banner and description. Videos from every channel appear together on the home
+  page, and each channel has its own page. Only the channel owner (or an administrator) can edit or
+  delete its videos.
 - **Resumable uploads** from the browser ([tus](https://tus.io) protocol): if the Wi-Fi drops, the screen
   locks or the page reloads, the upload continues from the last byte, even from another device.
   Duplicates are detected, and an upload can be cancelled.
 - **iPhone Shortcut**: send videos straight from the Photos share sheet, as the original HEVC/HDR file,
-  without keeping Safari open. The app shows a step-by-step guide.
+  without keeping Safari open. Each channel has its own key, so videos land in the right channel. The
+  app shows a step-by-step guide.
 - **Automatic conversion** to MP4 H.264 (up to 1080p) that plays anywhere. HDR (HLG, Dolby Vision,
   HDR10) is tone-mapped to SDR with natural colors. Videos that are already compatible are only remuxed.
   The recording date, rotation and audio are kept.
@@ -34,7 +39,8 @@ Dolby Vision videos from iPhones.
 - **Watch the original** in full quality on devices that play HEVC (iPhone, Mac), or download it.
 - **Trash**: deleted videos can be restored; only "Delete forever" removes the files.
 - **English and Portuguese**, chosen from the browser or fixed in the settings.
-- **Private by default**: answers only on your local network; optional password.
+- **Private by default**: answers only on your local network; you choose who can create channels and
+  whether visitors must sign in to watch; optional site-wide password.
 - **One binary**, no database server: SQLite, no CGO. Runs on Windows, Linux and macOS, or in Docker.
 
 ## Getting started
@@ -107,13 +113,35 @@ with `name = value` lines. `localtube config` prints a complete example with eve
 | `stale_upload_days` | `LOCALTUBE_STALE_UPLOAD_DAYS` | `7` | unfinished uploads are deleted after this many days |
 | `page_size` | `LOCALTUBE_PAGE_SIZE` | `48` | videos per page on the home page |
 | `shortcut` | `LOCALTUBE_SHORTCUT` | `true` | enable the iOS Shortcut upload endpoint |
-| `shortcut_key` | `LOCALTUBE_SHORTCUT_KEY` | | iOS Shortcut key (generated and stored in the database if empty) |
+| `shortcut_key` | `LOCALTUBE_SHORTCUT_KEY` | | shared iOS Shortcut key from before channels (each channel has its own key; videos sent with this one go to the first administrator) |
 | `lan_only` | `LOCALTUBE_LAN_ONLY` | `true` | answer only to local network host names (localhost, private IPs, .local) |
 | `allowed_hosts` | `LOCALTUBE_ALLOWED_HOSTS` | | extra host names to accept, comma separated |
 | `public_url` | `LOCALTUBE_PUBLIC_URL` | | address shown for phones, e.g. http://192.168.0.10:8090 (default: detected) |
 | `username` | `LOCALTUBE_USERNAME` | | HTTP Basic auth user (default localtube when a password is set) |
 | `password` | `LOCALTUBE_PASSWORD` | | HTTP Basic auth password; empty = no login |
+| `signup` | `LOCALTUBE_SIGNUP` | `open` | who creates channels: open (anyone on the network) or admin (only administrators) |
+| `guest_access` | `LOCALTUBE_GUEST_ACCESS` | `true` | visitors who are not signed in can watch (false = sign in to watch) |
 | `dev` | `LOCALTUBE_DEV` | `false` | development: read templates and static files from ./web |
+
+## Channels and accounts
+
+Every account is a channel. Watching needs no account (unless `guest_access = false`), but uploading
+does: the **Upload** button asks visitors to sign in with their @handle and password.
+
+- **The first channel** is created on the first visit to the sign-up page (`/signup`, or any page that
+  needs an account). It becomes the **administrator** and receives every video that was already in the
+  library, so upgrading from a version without channels keeps your videos.
+- **More channels**: with `signup = open` (the default) anyone on the network can create a channel at
+  `/signup`. With `signup = admin`, only administrators create them, on the **Accounts** page, and hand
+  out the password.
+- **Permissions**: people edit, delete and restore only their own channel's videos, and see only their
+  own trash and conversion queue. Administrators can do everything, set a new password for someone who
+  forgot theirs and make other channels administrators.
+- **Customize channel** (`/settings`): name, @handle, description, picture and banner (any photo; it is
+  cropped and converted to JPEG with FFmpeg) and the password. Changing the password signs out the other
+  devices.
+- Sessions last a year and are kept in the database (only a hash of the cookie). Passwords are stored as
+  PBKDF2-SHA256 hashes.
 
 ## How it works
 
@@ -150,12 +178,17 @@ It makes a `PUT /api/shortcut` request with the whole video as the body and the 
 `X-LocalTube-Key` (shown on that page) and, optionally, `X-Filename`. The answer is short text for a
 notification. Set `LOCALTUBE_SHORTCUT=false` to turn it off.
 
+The key belongs to a channel: each person sees their own on the Shortcut page and can replace it there
+(**New key**). Shortcuts built before channels existed keep working with the old shared key; their
+videos go to the first administrator's channel.
+
 ## Commands
 
 ```sh
 localtube                            # start (same as "localtube serve")
 localtube serve -addr :9000 -lang pt-BR
 localtube import ~/Videos/Trip       # import a folder (copies; -move moves the files)
+localtube import -channel @ana ~/Videos/Ana   # into a channel (default: the first administrator)
 localtube config > localtube.conf    # a config file with every setting
 localtube version
 ```
@@ -166,11 +199,13 @@ FFmpeg log of a failed conversion is in `data/logs/ffmpeg-<id>.log`.
 ## Security
 
 LocalTube is meant for a home network. By default it only answers to local network host names
-(localhost, private IP addresses, `.local` names), refuses form posts from other sites, and has no
-login: anyone on your Wi-Fi who knows the address can watch, upload and delete videos. Set
-`LOCALTUBE_PASSWORD` to require a password (HTTP Basic auth; the iOS Shortcut keeps using its own key).
-To expose it on the internet, put it behind a reverse proxy with HTTPS, set `LOCALTUBE_ALLOWED_HOSTS`
-and use a password.
+(localhost, private IP addresses, `.local` names) and refuses form posts from other sites. Anyone on
+your Wi-Fi who knows the address can watch; uploading, editing and deleting need a signed-in channel,
+and with `signup = open` anyone on the network can create one. For more control, set `signup = admin`
+(only administrators create channels) and `guest_access = false` (sign in to watch). Set
+`LOCALTUBE_PASSWORD` to also put the whole site behind a shared password (HTTP Basic auth; the iOS
+Shortcut keeps using its own key). To expose it on the internet, put it behind a reverse proxy with
+HTTPS, set `LOCALTUBE_ALLOWED_HOSTS`, `signup = admin` and `guest_access = false`.
 
 ## Development
 

@@ -295,6 +295,25 @@ func (t *Transcoder) Thumbnail(ctx context.Context, video, output string, durati
 	return nil
 }
 
+// Picture turns an uploaded image (JPEG, PNG, WebP, HEIC...) into a JPEG of exactly w×h,
+// filling the frame and cutting what is left over (channel avatars and banners).
+func (t *Transcoder) Picture(ctx context.Context, input, output string, w, h int) error {
+	_, errOut, err := t.run(ctx, t.FFmpeg, "-hide_banner", "-nostdin", "-y", "-i", input, "-frames:v", "1",
+		"-vf", fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1", w, h, w, h),
+		"-q:v", "3", "-f", "image2", "-c:v", "mjpeg", output)
+	if err != nil || !fileExists(output) {
+		return fmt.Errorf("could not read the picture: %s", strings.TrimSpace(tailText(string(errOut), 300)))
+	}
+	return nil
+}
+
+func tailText(s string, n int) string {
+	if len(s) > n {
+		return s[len(s)-n:]
+	}
+	return s
+}
+
 // TargetSize is the final size: shorter side limited to maxShort, even dimensions.
 func TargetSize(width, height, maxShort int) (int, int) {
 	if width <= 0 || height <= 0 {

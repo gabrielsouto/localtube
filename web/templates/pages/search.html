@@ -3,19 +3,31 @@
 <div class="mx-auto max-w-5xl py-4 sm:px-6">
     {{- if not .Query}}
         <p class="px-3 py-16 text-center text-muted">{{t "Type something to search titles and descriptions."}}</p>
-    {{- else if not .Items}}
+    {{- else if and (not .Items) (not .Channels)}}
         <div class="px-3 py-16 text-center">
             {{icon "search" "mx-auto size-12 text-muted"}}
             <p class="mt-4 text-lg font-medium">{{t "Nothing found for \"%s\"" .Query}}</p>
-            <p class="mt-1 text-sm text-muted">{{t "Try other words. The search looks at the title, description and file name."}}</p>
+            <p class="mt-1 text-sm text-muted">{{t "Try other words. The search looks at the title, description, file name and channel."}}</p>
         </div>
     {{- else}}
+        {{- range .Channels}}
+            <a href="{{url "/c/" .Handle}}" class="mb-4 flex items-center gap-4 rounded-xl px-3 py-2 hover:bg-surface sm:gap-8 sm:px-0">
+                <span class="flex w-24 justify-center sm:w-[360px]">{{template "avatar" (dict "User" . "Class" "size-16 text-2xl sm:size-28 sm:text-5xl")}}</span>
+                <span class="min-w-0">
+                    <span class="block truncate text-lg font-medium">{{.Name}}</span>
+                    <span class="block text-xs text-muted">@{{.Handle}} · {{videoCount .Videos}}</span>
+                    {{- if .Bio}}<span class="mt-1 line-clamp-2 hidden text-xs text-muted sm:block">{{.Bio}}</span>{{end}}
+                </span>
+            </a>
+        {{- end}}
+        {{- if .Items}}
         <p class="mb-4 px-3 text-sm text-muted sm:px-0">{{if eq (len .Items) 1}}{{t "1 result for \"%s\"" .Query}}{{else}}{{t "%d results for \"%s\"" (len .Items) .Query}}{{end}}</p>
         <div class="flex flex-col gap-6 sm:gap-4">
             {{- range .Items}}
                 {{template "video_row" (dict "Item" . "Large" true)}}
             {{- end}}
         </div>
+        {{- end}}
     {{- end}}
 </div>
 {{end}}{{end}}

@@ -15,11 +15,15 @@ HDR e Dolby Vision do iPhone.
 
 ## Recursos
 
+- **Um canal para cada pessoa**: cada um da casa entra com a própria conta e envia para o seu canal, com
+  nome, @identificador, foto, banner e descrição. Os vídeos de todos os canais aparecem juntos no início,
+  e cada canal tem a sua página. Só o dono do canal (ou um administrador) edita ou apaga os vídeos dele.
 - **Envio retomável** pelo navegador (protocolo [tus](https://tus.io)): se o Wi-Fi cair, a tela bloquear
   ou a página recarregar, o envio continua do último byte, até a partir de outro aparelho. Vídeos
   repetidos são detectados e o envio pode ser cancelado.
 - **Atalho do iPhone**: mande vídeos direto do Compartilhar da Fotos, com o arquivo original HEVC/HDR,
-  sem deixar o Safari aberto. O app mostra o passo a passo.
+  sem deixar o Safari aberto. Cada canal tem a sua chave, então o vídeo cai no canal certo. O app mostra
+  o passo a passo.
 - **Conversão automática** para MP4 H.264 (até 1080p), que toca em qualquer lugar. HDR (HLG, Dolby
   Vision, HDR10) vira SDR com cores naturais. Vídeos já compatíveis são só reempacotados. Data de
   gravação, rotação e áudio são preservados.
@@ -30,7 +34,8 @@ HDR e Dolby Vision do iPhone.
 - **Assista o original** em qualidade máxima em aparelhos que tocam HEVC (iPhone, Mac), ou baixe.
 - **Lixeira**: vídeos excluídos podem ser restaurados; só "Apagar de vez" remove os arquivos.
 - **Inglês e português**, escolhido pelo navegador ou fixo na configuração.
-- **Particular por padrão**: só responde na rede local; senha opcional.
+- **Particular por padrão**: só responde na rede local; você decide quem cria canais e se é preciso
+  entrar para assistir; senha geral opcional.
 - **Um executável**, sem servidor de banco de dados: SQLite, sem CGO. Roda em Windows, Linux e macOS, ou
   no Docker.
 
@@ -94,6 +99,26 @@ O arquivo é o `localtube.conf` na pasta atual ou na pasta de dados (ou `-config
 | `public_url` | `LOCALTUBE_PUBLIC_URL` | | Endereço mostrado para o celular (Docker, proxy). |
 | `lan_only` | `LOCALTUBE_LAN_ONLY` | `true` | Responder só a nomes da rede local. |
 | `shortcut` | `LOCALTUBE_SHORTCUT` | `true` | Liga o Atalho do iPhone. |
+| `signup` | `LOCALTUBE_SIGNUP` | `open` | Quem cria canais: `open` (qualquer pessoa da rede) ou `admin` (só administradores). |
+| `guest_access` | `LOCALTUBE_GUEST_ACCESS` | `true` | Visitantes sem login podem assistir (`false` = precisa entrar para assistir). |
+
+## Canais e contas
+
+Cada conta é um canal. Assistir não exige conta (a não ser com `guest_access = false`), mas enviar sim:
+o botão **Enviar** pede para entrar com o @identificador e a senha.
+
+- **O primeiro canal** é criado na primeira visita à página de cadastro (`/signup`, ou qualquer página
+  que precise de conta). Ele vira o **administrador** e recebe todos os vídeos que já estavam na
+  biblioteca, então quem atualiza de uma versão sem canais não perde nada.
+- **Mais canais**: com `signup = open` (o padrão) qualquer pessoa da rede cria um canal em `/signup`.
+  Com `signup = admin`, só administradores criam, na página **Contas**, e passam a senha para a pessoa.
+- **Permissões**: cada pessoa edita, apaga e restaura só os vídeos do próprio canal, e vê só a própria
+  lixeira e fila de conversão. Administradores podem tudo, definem uma nova senha para quem esqueceu e
+  tornam outros canais administradores.
+- **Personalizar canal** (`/settings`): nome, @identificador, descrição, foto e banner (qualquer foto; é
+  recortada e convertida para JPEG pelo FFmpeg) e a senha. Trocar a senha desconecta os outros aparelhos.
+- As sessões duram um ano e ficam no banco (só um hash do cookie). As senhas são guardadas como hash
+  PBKDF2-SHA256.
 
 ## Como funciona
 
@@ -120,12 +145,17 @@ monte o Atalho descrito na página **Atalho do iPhone** do LocalTube (`/shortcut
 `PUT /api/shortcut` com o vídeo inteiro no corpo e os cabeçalhos `X-LocalTube-Key` (mostrado na página)
 e, opcionalmente, `X-Filename`.
 
+A chave é de um canal: cada pessoa vê a sua na página do Atalho e pode trocá-la ali (**Nova chave**).
+Atalhos montados antes dos canais continuam funcionando com a chave antiga; os vídeos deles vão para o
+canal do primeiro administrador.
+
 ## Comandos
 
 ```sh
 localtube                            # inicia (o mesmo que "localtube serve")
 localtube serve -addr :9000 -lang pt-BR
 localtube import ~/Videos/Viagem     # importa uma pasta (copia; -move move os arquivos)
+localtube import -channel @ana ~/Videos/Ana   # para um canal (padrão: o primeiro administrador)
 localtube config > localtube.conf    # arquivo de configuração com todas as opções
 localtube version
 ```
@@ -133,10 +163,13 @@ localtube version
 ## Segurança
 
 O LocalTube foi feito para a rede de casa. Por padrão ele só responde a nomes da rede local (localhost,
-IPs privados, nomes `.local`), recusa formulários vindos de outros sites e não tem login: quem estiver no
-seu Wi-Fi e souber o endereço consegue ver, enviar e excluir vídeos. Use `LOCALTUBE_PASSWORD` para exigir
-senha (o Atalho do iPhone continua usando a chave própria). Para abrir na internet, use um proxy reverso
-com HTTPS, `LOCALTUBE_ALLOWED_HOSTS` e senha.
+IPs privados, nomes `.local`) e recusa formulários vindos de outros sites. Quem estiver no seu Wi-Fi e
+souber o endereço consegue assistir; enviar, editar e apagar exigem um canal logado, e com
+`signup = open` qualquer pessoa da rede cria um. Para mais controle, use `signup = admin` (só
+administradores criam canais) e `guest_access = false` (precisa entrar para assistir). Use
+`LOCALTUBE_PASSWORD` para colocar também o site inteiro atrás de uma senha geral (o Atalho do iPhone
+continua usando a chave própria). Para abrir na internet, use um proxy reverso com HTTPS,
+`LOCALTUBE_ALLOWED_HOSTS`, `signup = admin` e `guest_access = false`.
 
 ## Desenvolvimento
 

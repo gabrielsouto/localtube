@@ -25,6 +25,7 @@ var ErrNotFound = errors.New("not found")
 // Item is a video (or, in the future, a photo) in the library.
 type Item struct {
 	ID            int64
+	UserID        int64 // channel (account) that owns the video; 0 = none yet
 	Slug          string
 	Kind          string
 	Title         string
@@ -109,7 +110,7 @@ func (it *Item) QualityLabel() string {
 
 const itemColumns = `id, slug, kind, title, description, status, progress, error, original_name,
 	original_file, original_size, original_codec, is_hdr, width, height, fps, duration, captured_at,
-	web_file, web_size, thumb_file, encoder, views, deleted, created, modified`
+	web_file, web_size, thumb_file, encoder, views, deleted, created, modified, user_id`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -117,13 +118,15 @@ func (s *Store) scanItem(row scanner) (*Item, error) {
 	var it Item
 	var captured, deleted sql.NullString
 	var created, modified string
+	var userID sql.NullInt64
 	err := row.Scan(&it.ID, &it.Slug, &it.Kind, &it.Title, &it.Description, &it.Status, &it.Progress,
 		&it.Error, &it.OriginalName, &it.OriginalFile, &it.OriginalSize, &it.OriginalCodec, &it.IsHDR,
 		&it.Width, &it.Height, &it.FPS, &it.Duration, &captured, &it.WebFile, &it.WebSize, &it.ThumbFile,
-		&it.Encoder, &it.Views, &deleted, &created, &modified)
+		&it.Encoder, &it.Views, &deleted, &created, &modified, &userID)
 	if err != nil {
 		return nil, err
 	}
+	it.UserID = userID.Int64
 	it.CapturedAt = s.parseNullTime(captured)
 	it.Deleted = s.parseNullTime(deleted)
 	it.Created = s.parseTime(created)
@@ -160,6 +163,7 @@ const orderLatest = ` ORDER BY COALESCE(captured_at, created) DESC, id DESC`
 
 // ListFilter holds the home page filters.
 type ListFilter struct {
+	UserID int64  // only this channel (0 = every channel)
 	Year   string // "2026"
 	Filter string // "processing" | "hdr"
 	Limit  int
@@ -169,6 +173,10 @@ type ListFilter struct {
 // List lists the items that are not in the trash, newest first.
 func (s *Store) List(f ListFilter) ([]*Item, error) {
 	where, args := []string{"deleted IS NULL"}, []any{}
+	if f.UserID > 0 {
+		where = append(where, "user_id = ?")
+		args = append(args, f.UserID)
+	}
 	if f.Year != "" {
 		where = append(where, "strftime('%Y', COALESCE(captured_at, created)) = ?")
 		args = append(args, f.Year)
@@ -221,13 +229,14 @@ func (s *Store) HasHDR() (bool, error) {
 	return n > 0, err
 }
 
-// Search looks in title, description and file name (all words, case-insensitive).
+// Search looks in title, description, file name and channel name (all words, case-insensitive).
 func (s *Store) Search(q string, limit int) ([]*Item, error) {
 	where, args := []string{"deleted IS NULL"}, []any{}
 	for _, term := range strings.Fields(q) {
 		like := "%" + escapeLike(term) + "%"
-		where = append(where, `(title LIKE ? ESCAPE '\' OR description LIKE ? ESCAPE '\' OR original_name LIKE ? ESCAPE '\')`)
-		args = append(args, like, like, like)
+		where = append(where, `(title LIKE ? ESCAPE '\' OR description LIKE ? ESCAPE '\' OR original_name LIKE ? ESCAPE '\'
+			OR user_id IN (SELECT id FROM users WHERE name LIKE ? ESCAPE '\' OR handle LIKE ? ESCAPE '\'))`)
+		args = append(args, like, like, like, like, like)
 	}
 	args = append(args, limit)
 	return s.queryItems(`SELECT `+itemColumns+` FROM media_items WHERE `+strings.Join(where, " AND ")+orderLatest+` LIMIT ?`, args...)
@@ -243,15 +252,25 @@ func (s *Store) Next(excludeID int64, limit int) ([]*Item, error) {
 		WHERE deleted IS NULL AND status = 'ready' AND id != ?`+orderLatest+` LIMIT ?`, excludeID, limit)
 }
 
-// Trash lists the trash, most recently deleted first.
-func (s *Store) Trash() ([]*Item, error) {
-	return s.queryItems(`SELECT ` + itemColumns + ` FROM media_items WHERE deleted IS NOT NULL ORDER BY deleted DESC, id DESC`)
+// ownerFilter limits a query to one channel's videos (userID 0 = every channel).
+func ownerFilter(userID int64) (string, []any) {
+	if userID <= 0 {
+		return "", nil
+	}
+	return " AND user_id = ?", []any{userID}
 }
 
-// Queue lists what is queued, converting or failed (upload page).
-func (s *Store) Queue() ([]*Item, error) {
-	return s.queryItems(`SELECT ` + itemColumns + ` FROM media_items
-		WHERE deleted IS NULL AND status IN ('queued', 'processing', 'failed') ORDER BY id`)
+// Trash lists the trash of a channel (0 = every channel), most recently deleted first.
+func (s *Store) Trash(userID int64) ([]*Item, error) {
+	cond, args := ownerFilter(userID)
+	return s.queryItems(`SELECT `+itemColumns+` FROM media_items WHERE deleted IS NOT NULL`+cond+` ORDER BY deleted DESC, id DESC`, args...)
+}
+
+// Queue lists what is queued, converting or failed (upload page), of a channel (0 = every channel).
+func (s *Store) Queue(userID int64) ([]*Item, error) {
+	cond, args := ownerFilter(userID)
+	return s.queryItems(`SELECT `+itemColumns+` FROM media_items
+		WHERE deleted IS NULL AND status IN ('queued', 'processing', 'failed')`+cond+` ORDER BY id`, args...)
 }
 
 // BySlug finds an item by its link id.
@@ -277,10 +296,10 @@ func (s *Store) BySlugs(slugs []string) ([]*Item, error) {
 	return s.queryItems(`SELECT `+itemColumns+` FROM media_items WHERE slug IN (`+marks+`)`, args...)
 }
 
-// FindDuplicate looks for the same file (name and size) outside the trash.
-func (s *Store) FindDuplicate(name string, size int64) (*Item, error) {
+// FindDuplicate looks for the same file (name and size) in a channel, outside the trash.
+func (s *Store) FindDuplicate(name string, size int64, userID int64) (*Item, error) {
 	it, err := s.queryItem(`SELECT `+itemColumns+` FROM media_items
-		WHERE original_name = ? AND original_size = ? AND deleted IS NULL LIMIT 1`, name, size)
+		WHERE original_name = ? AND original_size = ? AND deleted IS NULL AND IFNULL(user_id, 0) = ? LIMIT 1`, name, size, userID)
 	if errors.Is(err, ErrNotFound) {
 		return nil, nil
 	}
@@ -330,11 +349,15 @@ func (s *Store) Insert(it *Item) error {
 	if it.CapturedAt != nil {
 		captured = s.fmtTime(*it.CapturedAt)
 	}
+	var owner any
+	if it.UserID > 0 {
+		owner = it.UserID
+	}
 	res, err := s.db.Exec(`INSERT INTO media_items (slug, kind, title, description, status, progress,
-		original_name, original_file, original_size, captured_at, created, modified)
-		VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
+		original_name, original_file, original_size, captured_at, created, modified, user_id)
+		VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
 		it.Slug, it.Kind, it.Title, it.Description, it.Status, it.OriginalName, it.OriginalFile,
-		it.OriginalSize, captured, s.fmtTime(now), s.fmtTime(now))
+		it.OriginalSize, captured, s.fmtTime(now), s.fmtTime(now), owner)
 	if err != nil {
 		return err
 	}

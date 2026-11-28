@@ -77,6 +77,15 @@
                 <span class="hidden dark:inline">{{icon "sun" "size-5"}}</span>
                 <span class="dark:hidden">{{icon "moon" "size-5"}}</span>
             </button>
+            {{- with .User}}
+                {{template "user_menu" $}}
+            {{- else}}
+                {{- if ne .Section "login"}}
+                <a href="{{url "/login"}}" class="btn h-9 border border-line bg-transparent px-3 text-sky-600 hover:bg-sky-500/10 dark:text-sky-400">
+                    {{icon "circle-user-round" "size-5"}} <span class="hidden sm:inline">{{t "Sign in"}}</span>
+                </a>
+                {{- end}}
+            {{- end}}
         </div>
     </div>
 
@@ -101,7 +110,7 @@
         {{template "sidebar_extra" .}}
     </nav>
     <nav class="flex flex-col gap-1" x-show="mini" x-cloak>
-        {{- range navItems}}
+        {{- range navItems $.User}}
             <a href="{{url .URL}}" class="flex flex-col items-center gap-1.5 rounded-lg py-4 text-[10px] hover:bg-surface {{if eq $.Section .Key}}font-medium{{end}}">
                 {{icon .Icon "size-5"}} {{t .Short}}
             </a>
@@ -140,18 +149,27 @@
 
 <!-- Bottom bar (phone) -->
 <nav class="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-header backdrop-blur pb-safe sm:hidden">
-    <div class="grid h-14 grid-cols-3">
+    <div class="grid h-14 grid-cols-4">
         <a href="{{url "/"}}" class="flex flex-col items-center justify-center gap-0.5 text-[10px] {{if eq .Section "home"}}font-semibold{{else}}text-fg/80{{end}}">
             {{icon "house" "size-6"}} {{t "Home"}}
+        </a>
+        <a href="{{url "/channels"}}" class="flex flex-col items-center justify-center gap-0.5 text-[10px] {{if eq .Section "channels"}}font-semibold{{else}}text-fg/80{{end}}">
+            {{icon "users" "size-6"}} {{t "Channels"}}
         </a>
         <a href="{{url "/upload"}}" class="flex items-center justify-center" aria-label="{{t "Upload videos"}}">
             <span class="flex size-10 items-center justify-center rounded-full bg-linear-to-br from-brand to-brand-2 text-white shadow">
                 {{icon "upload" "size-5"}}
             </span>
         </a>
-        <a href="{{url "/trash"}}" class="flex flex-col items-center justify-center gap-0.5 text-[10px] {{if eq .Section "trash"}}font-semibold{{else}}text-fg/80{{end}}">
-            {{icon "trash-2" "size-6"}} {{t "Trash"}}
-        </a>
+        {{- with .User}}
+            <a href="{{url "/c/" .Handle}}" class="flex flex-col items-center justify-center gap-0.5 text-[10px] {{if eq $.Section "mychannel"}}font-semibold{{else}}text-fg/80{{end}}">
+                {{template "avatar" (dict "User" . "Class" "size-6 text-[11px]")}} {{t "You"}}
+            </a>
+        {{- else}}
+            <a href="{{url "/login"}}" class="flex flex-col items-center justify-center gap-0.5 text-[10px] {{if eq .Section "login"}}font-semibold{{else}}text-fg/80{{end}}">
+                {{icon "circle-user-round" "size-6"}} {{t "Sign in"}}
+            </a>
+        {{- end}}
     </div>
 </nav>
 
@@ -164,9 +182,45 @@
 {{end}}
 
 {{define "nav_items"}}
-    {{- range navItems}}
+    {{- range navItems $.User}}
         <a href="{{url .URL}}" class="nav-item {{if eq $.Section .Key}}nav-item-active{{end}}">
             {{icon .Icon "size-5"}} {{t .Label}}
         </a>
     {{- end}}
+{{end}}
+
+{{/* Signed-in account: picture in the header that opens a menu. Takes layoutData. */}}
+{{define "user_menu"}}{{$u := .User}}
+<div class="relative" x-data="{ open: false }" x-on:keydown.escape.window="open = false">
+    <button type="button" class="ml-1 flex size-10 items-center justify-center rounded-full" x-on:click="open = !open"
+            aria-label="{{t "Your account"}}" x-bind:aria-expanded="open">
+        {{template "avatar" (dict "User" $u "Class" "size-8 text-sm")}}
+    </button>
+    <div x-cloak x-show="open" x-on:click.outside="open = false" x-transition.opacity.duration.150ms
+         class="absolute right-0 top-12 z-50 w-72 overflow-hidden rounded-xl border border-line bg-bg py-2 shadow-xl">
+        <div class="flex gap-3 px-4 pb-3 pt-2">
+            {{template "avatar" (dict "User" $u "Class" "size-10 text-base")}}
+            <div class="min-w-0">
+                <p class="truncate font-medium">{{$u.Name}}</p>
+                <p class="truncate text-sm text-muted">@{{$u.Handle}}</p>
+                <a href="{{url "/c/" $u.Handle}}" class="mt-1 inline-block text-sm text-sky-600 hover:underline dark:text-sky-400">{{t "View your channel"}}</a>
+            </div>
+        </div>
+        <hr class="border-line">
+        <nav class="py-1 text-sm">
+            <a href="{{url "/settings"}}" class="flex items-center gap-4 px-4 py-2.5 hover:bg-surface">{{icon "settings" "size-5"}} {{t "Customize channel"}}</a>
+            {{- if .Shortcut}}
+            <a href="{{url "/shortcut"}}" class="flex items-center gap-4 px-4 py-2.5 hover:bg-surface">{{icon "smartphone" "size-5"}} {{t "iPhone Shortcut"}}</a>
+            {{- end}}
+            <a href="{{url "/trash"}}" class="flex items-center gap-4 px-4 py-2.5 hover:bg-surface">{{icon "trash-2" "size-5"}} {{t "Trash"}}</a>
+            {{- if $u.IsAdmin}}
+            <a href="{{url "/accounts"}}" class="flex items-center gap-4 px-4 py-2.5 hover:bg-surface">{{icon "shield-user" "size-5"}} {{t "Accounts"}}</a>
+            {{- end}}
+        </nav>
+        <hr class="border-line">
+        <form method="post" action="{{url "/logout"}}" class="py-1 text-sm">
+            <button class="flex w-full items-center gap-4 px-4 py-2.5 text-left hover:bg-surface">{{icon "log-out" "size-5"}} {{t "Sign out"}}</button>
+        </form>
+    </div>
+</div>
 {{end}}

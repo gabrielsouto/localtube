@@ -3,15 +3,23 @@
   through HTMX (GET /part/...), until it is ready.
 */}}
 
-{{/* Card of the home page grid. Takes *store.Item. */}}
-{{define "video_card"}}
-{{- if .IsPending}}<div hx-get="{{url "/part/card/" .Slug}}" hx-trigger="every 3s" hx-swap="outerHTML">{{end}}
-<a href="{{url "/v/" .Slug}}" class="group block">
-    {{template "video_thumb" (dict "Item" . "Class" "sm:rounded-xl")}}
+{{/* Card of a video grid. Takes dict Item, Solo (inside a channel page: the channel is not shown). */}}
+{{define "video_card"}}{{$solo := .Solo}}{{with .Item}}{{$ch := channel .}}
+{{- if .IsPending}}<div hx-get="{{url "/part/" (cond $solo "card-solo" "card") "/" .Slug}}" hx-trigger="every 3s" hx-swap="outerHTML">{{end}}
+<div class="group">
+    <a href="{{url "/v/" .Slug}}" class="block" tabindex="-1" aria-hidden="true">
+        {{template "video_thumb" (dict "Item" . "Class" "sm:rounded-xl")}}
+    </a>
     <div class="flex gap-3 px-3 pt-3 sm:px-0">
+        {{- if and $ch (not $solo)}}
+            <a href="{{url "/c/" $ch.Handle}}" class="shrink-0" title="{{$ch.Name}}">{{template "avatar" (dict "User" $ch "Class" "size-9 text-sm")}}</a>
+        {{- end}}
         <div class="min-w-0 flex-1">
-            <h3 class="line-clamp-2 text-[15px] font-medium leading-snug">{{title .}}</h3>
-            <p class="mt-1 text-[13px] leading-5 text-muted">
+            <a href="{{url "/v/" .Slug}}" class="block"><h3 class="line-clamp-2 text-[15px] font-medium leading-snug">{{title .}}</h3></a>
+            {{- if and $ch (not $solo)}}
+                <a href="{{url "/c/" $ch.Handle}}" class="mt-1 block truncate text-[13px] leading-5 text-muted hover:text-fg">{{$ch.Name}}</a>
+            {{- end}}
+            <p class="{{if and $ch (not $solo)}}{{else}}mt-1 {{end}}text-[13px] leading-5 text-muted">
                 {{- if .IsReady}}
                     {{views .Views}} · {{ago .DisplayDate}}
                 {{- else}}
@@ -20,9 +28,15 @@
             </p>
         </div>
     </div>
-</a>
+</div>
 {{- if .IsPending}}</div>{{end}}
-{{end}}
+{{end}}{{end}}
+
+{{/* Round channel picture, or its initial on a colored circle. Takes dict User, Class. */}}
+{{define "avatar"}}{{$class := or .Class "size-9"}}{{with .User}}{{$src := avatarURL .}}
+{{- if $src}}<img src="{{$src}}" alt="" loading="lazy" class="{{$class}} shrink-0 rounded-full bg-surface object-cover">
+{{- else}}<span class="{{$class}} inline-flex shrink-0 select-none items-center justify-center rounded-full font-medium text-white" style="background: hsl({{.Hue}} 55% 42%)" aria-hidden="true">{{.Initial}}</span>
+{{- end}}{{end}}{{end}}
 
 {{/* Horizontal row ("Up next", search, trash, queue). Takes dict Item, Large (bigger thumbnail and description). */}}
 {{define "video_row"}}{{$large := .Large}}{{with .Item}}
@@ -33,7 +47,13 @@
     </div>
     <div class="min-w-0 flex-1 {{if $large}}px-3 sm:px-0{{end}}">
         <h3 class="line-clamp-2 font-medium leading-snug {{if $large}}text-base sm:text-lg{{else}}text-sm{{end}}">{{title .}}</h3>
-        <p class="mt-1 text-xs text-muted">
+        {{- with channel .}}
+            <p class="mt-1 flex items-center gap-2 truncate text-xs text-muted">
+                {{- if $large}}{{template "avatar" (dict "User" . "Class" "size-6 text-[11px]")}}{{end}}
+                <span class="truncate">{{.Name}}</span>
+            </p>
+        {{- end}}
+        <p class="{{if not (channel .)}}mt-1 {{end}}text-xs text-muted">
             {{views .Views}} · {{ago .DisplayDate}}
         </p>
         {{- if and $large .Description}}
@@ -110,8 +130,8 @@
 {{end}}
 
 {{/* Next page of the grid ("More videos" through HTMX). Takes homePage. */}}
-{{define "home_more"}}
-{{- range .Items}}{{template "video_card" .}}{{end}}
+{{define "home_more"}}{{$solo := .Solo}}
+{{- range .Items}}{{template "video_card" (dict "Item" . "Solo" $solo)}}{{end}}
 <div id="more" hx-swap-oob="true">{{template "home_more_button" .}}</div>
 {{end}}
 

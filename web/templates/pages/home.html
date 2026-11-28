@@ -34,7 +34,7 @@
 {{- else}}
     <div id="grid" class="grid grid-cols-1 gap-y-6 pb-6 sm:grid-cols-2 sm:gap-x-4 sm:gap-y-10 sm:px-6 lg:grid-cols-3 xl:grid-cols-4 3xl:grid-cols-5">
         {{- range .Items}}
-            {{template "video_card" .}}
+            {{template "video_card" (dict "Item" .)}}
         {{- end}}
     </div>
 

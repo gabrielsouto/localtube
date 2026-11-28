@@ -1,0 +1,35 @@
+{{/* Sign in with the channel's @handle and password. */}}
+{{define "content"}}{{$app := .App}}{{with .Page}}
+<div class="mx-auto flex max-w-sm flex-col px-5 py-12 sm:py-20">
+    <div class="flex flex-col items-center text-center">
+        {{logo "size-14"}}
+        <h1 class="mt-4 text-2xl font-semibold">{{t "Sign in"}}</h1>
+        <p class="mt-1 text-sm text-muted">{{t "to upload to your channel on %s" $app}}</p>
+    </div>
+    <form method="post" action="{{url "/login"}}" class="mt-8 flex flex-col gap-4">
+        <input type="hidden" name="next" value="{{.Next}}">
+        {{- if .Error}}
+            <p class="flex items-center gap-2 rounded-xl bg-red-500/10 px-3 py-2.5 text-sm text-red-600 dark:text-red-400" role="alert">
+                {{icon "circle-alert" "size-5 shrink-0"}} {{.Error}}
+            </p>
+        {{- end}}
+        <label class="flex flex-col gap-1.5 text-sm font-medium">
+            {{t "@handle"}}
+            <input class="input" type="text" name="handle" value="{{.Handle}}" required autofocus
+                   autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
+        </label>
+        <label class="flex flex-col gap-1.5 text-sm font-medium">
+            {{t "Password"}}
+            <input class="input" type="password" name="password" required autocomplete="current-password">
+        </label>
+        <button class="btn btn-brand mt-2 h-11 text-[15px]">{{t "Sign in"}}</button>
+    </form>
+    <p class="mt-8 text-center text-sm text-muted">
+        {{- if .CanSignUp}}
+            {{t "No channel yet?"}} <a class="font-medium text-fg hover:underline" href="{{url "/signup"}}{{if ne .Next "/"}}?next={{.Next}}{{end}}">{{t "Create your channel"}}</a>
+        {{- else}}
+            {{t "Forgot your password? Ask an administrator to set a new one."}}
+        {{- end}}
+    </p>
+</div>
+{{end}}{{end}}

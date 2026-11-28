@@ -50,11 +50,10 @@ var pt = map[string]string{
 
 	// search
 	"Search: %s": "Busca: %s",
-	"Type something to search titles and descriptions.":                          "Digite algo para pesquisar nos títulos e descrições.",
-	"Nothing found for \"%s\"":                                                   "Nada encontrado para \"%s\"",
-	"Try other words. The search looks at the title, description and file name.": "Tente outras palavras. A busca olha título, descrição e nome do arquivo.",
-	"1 result for \"%s\"":                                                        "1 resultado para \"%s\"",
-	"%d results for \"%s\"":                                                      "%d resultados para \"%s\"",
+	"Type something to search titles and descriptions.": "Digite algo para pesquisar nos títulos e descrições.",
+	"Nothing found for \"%s\"":                          "Nada encontrado para \"%s\"",
+	"1 result for \"%s\"":                               "1 resultado para \"%s\"",
+	"%d results for \"%s\"":                             "%d resultados para \"%s\"",
 
 	// trash
 	"Deleted videos stay here until you delete them permanently. Nothing is deleted automatically.": "Vídeos excluídos ficam aqui até você apagar de vez. Nada é apagado automaticamente.",

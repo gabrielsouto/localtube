@@ -23,6 +23,7 @@ type chip struct {
 }
 
 type homePage struct {
+	Solo      bool // a single channel's videos: the cards don't show the channel
 	Items     []*store.Item
 	Chips     []chip
 	HasFilter bool
@@ -110,23 +111,53 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	l := s.lang(r)
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	var items []*store.Item
+	var channels []*store.User
 	if q != "" {
 		var err error
 		if items, err = s.store.Search(q, 100); err != nil {
 			s.serverError(w, r, err)
 			return
 		}
+		if channels, err = s.store.Users(); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		channels = matchChannels(channels, q)
 	}
 	t := l.T("Search")
 	if q != "" {
 		t = l.T("Search: %s", q)
 	}
-	s.renderPage(w, r, http.StatusOK, "search", layoutData{Title: t, Page: map[string]any{"Query": q, "Items": items}})
+	s.renderPage(w, r, http.StatusOK, "search", layoutData{Title: t, Page: map[string]any{"Query": q, "Items": items, "Channels": channels}})
+}
+
+// matchChannels keeps the channels whose name or @handle contains every word of q.
+func matchChannels(list []*store.User, q string) []*store.User {
+	var out []*store.User
+	words := strings.Fields(strings.ToLower(strings.TrimPrefix(q, "@")))
+	for _, u := range list {
+		text := strings.ToLower(u.Name + " " + u.Handle)
+		ok := len(words) > 0
+		for _, w := range words {
+			if !strings.Contains(text, w) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			out = append(out, u)
+		}
+	}
+	return out
 }
 
 // handleTrash is the trash: deleted videos can be restored or permanently deleted.
 func (s *Server) handleTrash(w http.ResponseWriter, r *http.Request) {
-	items, err := s.store.Trash()
+	u, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	items, err := s.store.Trash(ownerScope(u))
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -142,6 +173,9 @@ func (s *Server) handleTrash(w http.ResponseWriter, r *http.Request) {
 
 type watchPage struct {
 	Item           *store.Item
+	Channel        *store.User // nil = video without a channel
+	ChannelVideos  int
+	CanEdit        bool
 	Title          string
 	Next           []*store.Item
 	HasAltOriginal bool
@@ -151,10 +185,23 @@ type watchPage struct {
 	Quality        string
 }
 
+// ownerScope is the channel whose trash and queue an account sees (0 = every channel, for administrators).
+func ownerScope(u *store.User) int64 {
+	if u.IsAdmin {
+		return 0
+	}
+	return u.ID
+}
+
 // handleWatch is the video page: player, title, actions, description and "Up next".
 func (s *Server) handleWatch(w http.ResponseWriter, r *http.Request) {
 	it, ok := s.item(w, r)
 	if !ok {
+		return
+	}
+	if it.Deleted != nil && !canEdit(currentUser(r), it) {
+		// a video in the trash is visible only to whoever can restore it
+		s.notFound(w, r, s.lang(r).T("Video not found."))
 		return
 	}
 	next, err := s.store.Next(it.ID, 24)
@@ -164,7 +211,14 @@ func (s *Server) handleWatch(w http.ResponseWriter, r *http.Request) {
 	}
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(it.OriginalFile), "."))
 	playable := ext == "mov" || ext == "mp4" || ext == "m4v"
-	p := watchPage{Item: it, Title: title(s.lang(r), it), Next: next, Quality: it.QualityLabel(), W: it.Width, H: it.Height}
+	p := watchPage{Item: it, Title: title(s.lang(r), it), Next: next, Quality: it.QualityLabel(), W: it.Width, H: it.Height,
+		CanEdit: canEdit(currentUser(r), it)}
+	if it.UserID != 0 {
+		if ch, err := s.store.UserByID(it.UserID); err == nil {
+			p.Channel = ch
+			p.ChannelVideos, _ = s.store.CountVideos(ch.ID)
+		}
+	}
 	// devices that play HEVC (iPhone, Mac...) get a button to watch the original in full quality
 	p.HasAltOriginal = it.IsReady() && playable && (it.OriginalCodec != "h264" || it.IsHDR)
 	p.UseOriginal = p.HasAltOriginal && r.URL.Query().Get("original") == "1"
@@ -188,8 +242,8 @@ func (s *Server) handleFragment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch kind := r.PathValue("kind"); kind {
-	case "card":
-		s.renderPartial(w, r, "video_card", it)
+	case "card", "card-solo":
+		s.renderPartial(w, r, "video_card", map[string]any{"Item": it, "Solo": kind == "card-solo"})
 	case "row", "row-large":
 		s.renderPartial(w, r, "video_row", map[string]any{"Item": it, "Large": kind == "row-large"})
 	case "player":
@@ -204,7 +258,7 @@ func (s *Server) handleFragment(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleEdit(w http.ResponseWriter, r *http.Request) {
-	it, ok := s.item(w, r)
+	it, ok := s.requireEditor(w, r)
 	if !ok {
 		return
 	}
@@ -230,7 +284,7 @@ func (s *Server) handleEdit(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
-	it, ok := s.item(w, r)
+	it, ok := s.requireEditor(w, r)
 	if !ok {
 		return
 	}
@@ -243,7 +297,7 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
-	it, ok := s.item(w, r)
+	it, ok := s.requireEditor(w, r)
 	if !ok {
 		return
 	}
@@ -256,7 +310,7 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDestroy(w http.ResponseWriter, r *http.Request) {
-	it, ok := s.item(w, r)
+	it, ok := s.requireEditor(w, r)
 	if !ok {
 		return
 	}
@@ -279,7 +333,7 @@ func (s *Server) handleDestroy(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleReprocess(w http.ResponseWriter, r *http.Request) {
-	it, ok := s.item(w, r)
+	it, ok := s.requireEditor(w, r)
 	if !ok {
 		return
 	}
@@ -296,8 +350,12 @@ func (s *Server) handleReprocess(w http.ResponseWriter, r *http.Request) {
 
 // handleUploadPage is the upload page (resumable uploads) and the conversion queue.
 func (s *Server) handleUploadPage(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
 	_ = s.storage.EnsureDirs()
-	queue, err := s.store.Queue()
+	queue, err := s.store.Queue(ownerScope(u))
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -321,12 +379,16 @@ func (s *Server) handleUploadPage(w http.ResponseWriter, r *http.Request) {
 		firstLAN = lan[0]
 	}
 	s.renderPage(w, r, http.StatusOK, "upload", layoutData{Section: "upload", Title: s.lang(r).T("Upload videos"), Page: map[string]any{
-		"Queue": queue, "Config": cfg, "Accept": accept, "FirstLAN": firstLAN, "MaxSize": s.cfg.MaxUploadBytes,
+		"Queue": queue, "Config": cfg, "Accept": accept, "FirstLAN": firstLAN, "MaxSize": s.cfg.MaxUploadBytes, "Channel": u,
 	}})
 }
 
 // handleShortcutHelp is the step-by-step guide to build the iPhone Shortcut.
 func (s *Server) handleShortcutHelp(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
 	endpoint := s.baseURL(r) + "api/shortcut"
 	// on the phone the address must be the computer's IP (not "localhost")
 	if strings.Contains(endpoint, "//localhost") || strings.Contains(endpoint, "//127.0.0.1") || strings.Contains(endpoint, "//[::1]") {
@@ -335,7 +397,7 @@ func (s *Server) handleShortcutHelp(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.renderPage(w, r, http.StatusOK, "shortcut", layoutData{Section: "shortcut", Title: s.lang(r).T("iPhone Shortcut"), Page: map[string]any{
-		"Endpoint": endpoint, "Key": s.shortcutKey,
+		"Endpoint": endpoint, "Key": u.UploadKey, "Channel": u,
 	}})
 }
 

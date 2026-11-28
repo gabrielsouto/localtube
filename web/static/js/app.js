@@ -63,6 +63,23 @@
 
     document.addEventListener('alpine:init', function () {
         /* Layout: theme, side menu, search on phones */
+        /* Channel name and @handle: the handle follows the name until it is edited by hand */
+        window.Alpine.data('channelForm', function (name, handle, existing) {
+            var clean = function (s) {
+                return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+                    .replace(/[^a-z0-9._-]+/g, '').slice(0, 30);
+            };
+            return {
+                name: name || '',
+                handle: handle || '',
+                touched: !!existing || !!handle,
+                clean: clean,
+                suggest: function () {
+                    if (!this.touched) this.handle = clean(this.name.replace(/\s+/g, '.')).replace(/^[._-]+/, '');
+                },
+            };
+        });
+
         window.Alpine.data('layout', function (fullWidth) {
             return {
                 mini: store.get('lt-mini') === '1',

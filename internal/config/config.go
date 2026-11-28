@@ -53,6 +53,8 @@ type Config struct {
 	PublicURL    string   // address shown for phones (when it can't be detected, e.g. Docker)
 	Username     string   // optional HTTP Basic auth
 	Password     string
+	Signup       string // open: anyone on the network can create a channel | admin: only admins create them
+	GuestAccess  bool   // visitors who are not signed in can watch
 
 	Language string // auto (browser) or a fixed language code (en, pt-BR)
 	Timezone *time.Location
@@ -61,6 +63,7 @@ type Config struct {
 	Dev bool // read templates and static files from ./web on every request
 
 	Move       bool     // import: move files instead of copying
+	Channel    string   // import: @handle of the channel that receives the videos
 	Args       []string // arguments left after the flags (e.g. the import path)
 	ConfigFile string   // config file that was read, if any
 }
@@ -173,7 +176,7 @@ var options = []option{
 	{"page_size", "48", "videos per page on the home page", false, integer(func(c *Config) *int { return &c.PageSize })},
 
 	{"shortcut", "true", "enable the iOS Shortcut upload endpoint", false, boolean(func(c *Config) *bool { return &c.ShortcutEnabled })},
-	{"shortcut_key", "", "iOS Shortcut key (generated and stored in the database if empty)", false, str(func(c *Config) *string { return &c.ShortcutKey })},
+	{"shortcut_key", "", "shared iOS Shortcut key from before channels (each channel has its own key; videos sent with this one go to the first administrator)", false, str(func(c *Config) *string { return &c.ShortcutKey })},
 	{"lan_only", "true", "answer only to local network host names (localhost, private IPs, .local)", false, boolean(func(c *Config) *bool { return &c.LANOnly })},
 	{"allowed_hosts", "", "extra host names to accept, comma separated", false, func(c *Config, v string) error {
 		c.AllowedHosts = nil
@@ -190,6 +193,15 @@ var options = []option{
 	}},
 	{"username", "", "HTTP Basic auth user (default localtube when a password is set)", false, str(func(c *Config) *string { return &c.Username })},
 	{"password", "", "HTTP Basic auth password; empty = no login", false, str(func(c *Config) *string { return &c.Password })},
+	{"signup", "open", "who creates channels: open (anyone on the network) or admin (only administrators)", false, func(c *Config, v string) error {
+		v = strings.ToLower(strings.TrimSpace(v))
+		if v != "open" && v != "admin" {
+			return fmt.Errorf("must be open or admin: %q", v)
+		}
+		c.Signup = v
+		return nil
+	}},
+	{"guest_access", "true", "visitors who are not signed in can watch (false = sign in to watch)", false, boolean(func(c *Config) *bool { return &c.GuestAccess })},
 	{"dev", "false", "development: read templates and static files from ./web", true, boolean(func(c *Config) *bool { return &c.Dev })},
 }
 
@@ -222,6 +234,7 @@ func Parse(name string, args []string) (*Config, error) {
 	}
 	if name == "import" {
 		fs.BoolVar(&c.Move, "move", false, "move the files instead of copying")
+		fs.StringVar(&c.Channel, "channel", "", "@handle of the channel that receives the videos (default: the first administrator)")
 	}
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {

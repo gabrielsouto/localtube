@@ -34,7 +34,7 @@ func messages(t *testing.T) []string {
 	goRe := []*regexp.Regexp{
 		regexp.MustCompile(`\bl\.T\(\s*` + str),
 		regexp.MustCompile(`Plural\([^,]+,\s*` + str + `,\s*` + str),
-		regexp.MustCompile(`\{"(?:home|upload|shortcut|trash)",\s*` + str + `,\s*` + str + `,\s*"[a-z0-9-]+",\s*"/`),
+		regexp.MustCompile(`\{"(?:home|channels|mychannel|upload|shortcut|trash|accounts)",\s*` + str + `,\s*` + str + `,\s*"[a-z0-9-]+",\s*"/`),
 	}
 	walk := func(root, ext string, res []*regexp.Regexp) {
 		filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {

@@ -1,0 +1,61 @@
+{{/* Channel page: banner, picture, name, description and the channel's videos. */}}
+{{define "content"}}{{with .Page}}{{$ch := .Channel}}{{$banner := bannerURL $ch}}
+<div class="mx-auto max-w-[1284px] sm:px-6">
+    {{- if $banner}}
+        <div class="aspect-[6/1] overflow-hidden bg-surface sm:mt-4 sm:rounded-xl">
+            <img src="{{$banner}}" alt="" class="size-full object-cover">
+        </div>
+    {{- end}}
+
+    <div class="flex items-center gap-4 px-3 pt-4 sm:gap-6 sm:px-0 sm:pt-6">
+        {{template "avatar" (dict "User" $ch "Class" "size-20 text-3xl sm:size-40 sm:text-6xl")}}
+        <div class="min-w-0 flex-1">
+            <h1 class="truncate text-2xl font-bold sm:text-4xl">{{$ch.Name}}</h1>
+            <p class="mt-1 text-sm text-muted">
+                <span class="font-medium text-fg">@{{$ch.Handle}}</span> · {{videoCount .Count}}
+            </p>
+            {{- if $ch.Bio}}
+                <p class="mt-2 hidden max-w-2xl whitespace-pre-line text-sm text-muted line-clamp-2 sm:block">{{$ch.Bio}}</p>
+            {{- end}}
+            {{- if .IsOwner}}
+                <div class="mt-3 hidden gap-2 sm:flex">
+                    <a href="{{url "/settings"}}" class="btn">{{icon "pencil" "size-4"}} {{t "Customize channel"}}</a>
+                    <a href="{{url "/upload"}}" class="btn">{{icon "upload" "size-4"}} {{t "Upload videos"}}</a>
+                </div>
+            {{- end}}
+        </div>
+    </div>
+    {{- if $ch.Bio}}
+        <p class="mt-3 whitespace-pre-line px-3 text-sm text-muted line-clamp-3 sm:hidden">{{$ch.Bio}}</p>
+    {{- end}}
+    {{- if .IsOwner}}
+        <div class="mt-3 flex gap-2 px-3 sm:hidden">
+            <a href="{{url "/settings"}}" class="btn flex-1">{{icon "pencil" "size-4"}} {{t "Customize"}}</a>
+            <a href="{{url "/upload"}}" class="btn flex-1">{{icon "upload" "size-4"}} {{t "Upload"}}</a>
+        </div>
+    {{- end}}
+
+    <div class="mt-4 border-b border-line px-3 sm:px-0">
+        <span class="inline-block border-b-2 border-fg pb-2.5 text-[15px] font-medium">{{t "Videos"}}</span>
+    </div>
+
+    {{- if .IsEmpty}}
+        <div class="flex flex-col items-center px-6 py-16 text-center">
+            {{icon "film" "size-12 text-muted"}}
+            {{- if .IsOwner}}
+                <p class="mt-4 text-lg font-medium">{{t "Your channel has no videos yet"}}</p>
+                <a href="{{url "/upload"}}" class="btn btn-brand mt-5 h-11 px-6 text-[15px]">{{icon "upload" "size-5"}} {{t "Upload videos"}}</a>
+            {{- else}}
+                <p class="mt-4 text-muted">{{t "This channel has no videos yet."}}</p>
+            {{- end}}
+        </div>
+    {{- else}}
+        <div id="grid" class="grid grid-cols-1 gap-y-6 py-6 sm:grid-cols-2 sm:gap-x-4 sm:gap-y-10 lg:grid-cols-3 xl:grid-cols-4">
+            {{- range .Items}}
+                {{template "video_card" (dict "Item" . "Solo" true)}}
+            {{- end}}
+        </div>
+        <div id="more">{{template "home_more_button" .}}</div>
+    {{- end}}
+</div>
+{{end}}{{end}}

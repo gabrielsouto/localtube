@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"net/http"
 	"path"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -152,18 +153,40 @@ func logoSVG(class string) template.HTML {
 
 type navItem struct{ Key, Label, Short, Icon, URL string }
 
-// navItems are the side menu entries.
-func (s *Server) navItems() []navItem {
-	items := []navItem{
+// navItems are the side menu entries for the signed-in account (nil = visitor).
+func (s *Server) navItems(u *store.User) []navItem {
+	all := []navItem{
 		{"home", "Home", "Home", "house", "/"},
+		{"channels", "Channels", "Channels", "users", "/channels"},
+		{"mychannel", "Your channel", "You", "square-play", "/c/"},
 		{"upload", "Upload videos", "Upload", "upload", "/upload"},
 		{"shortcut", "iPhone Shortcut", "Shortcut", "smartphone", "/shortcut"},
 		{"trash", "Trash", "Trash", "trash-2", "/trash"},
+		{"accounts", "Accounts", "Accounts", "shield-user", "/accounts"},
 	}
-	if !s.cfg.ShortcutEnabled {
-		items = append(items[:2], items[3])
+	var items []navItem
+	for _, it := range all {
+		switch {
+		case u == nil && it.Key != "home" && it.Key != "channels":
+			continue
+		case it.Key == "shortcut" && !s.cfg.ShortcutEnabled:
+			continue
+		case it.Key == "accounts" && !u.IsAdmin:
+			continue
+		case it.Key == "mychannel":
+			it.URL += u.Handle
+		}
+		items = append(items, it)
 	}
 	return items
+}
+
+// pictureURL is the address of a channel picture (avatar or banner).
+func (s *Server) pictureURL(u *store.User, rel string) string {
+	if u == nil || rel == "" {
+		return ""
+	}
+	return s.mediaURL(rel) + "?v=" + strconv.FormatInt(u.Updated.Unix(), 10)
 }
 
 func statusText(l *i18n.Lang, it *store.Item) string {
@@ -240,7 +263,30 @@ func (s *Server) templateFuncs(l *i18n.Lang) template.FuncMap {
 			return b
 		},
 		"navItems": s.navItems,
-		"round":    func(f float64) int { return int(f + 0.5) },
+		// channel is the channel of a video (nil when it has none)
+		"channel": func(it *store.Item) *store.User {
+			if it == nil || it.UserID == 0 {
+				return nil
+			}
+			u, _ := s.store.UserByID(it.UserID)
+			return u
+		},
+		"avatarURL": func(u *store.User) string {
+			if u == nil {
+				return ""
+			}
+			return s.pictureURL(u, u.AvatarFile)
+		},
+		"bannerURL": func(u *store.User) string {
+			if u == nil {
+				return ""
+			}
+			return s.pictureURL(u, u.BannerFile)
+		},
+		"videoCount": func(n int) string {
+			return l.Plural(n, "%d video", "%d videos")
+		},
+		"round": func(f float64) int { return int(f + 0.5) },
 	}
 }
 
@@ -256,8 +302,10 @@ type layoutData struct {
 	Flash     *flash
 	Disk      diskInfo
 	LanURLs   []string
-	Shortcut  bool // iOS Shortcut enabled
-	Player    bool // load Plyr
+	Shortcut  bool        // iOS Shortcut enabled
+	Player    bool        // load Plyr
+	User      *store.User // signed-in account (nil = visitor)
+	CanSignUp bool        // visitors may create a channel
 	Page      any
 }
 
@@ -294,6 +342,8 @@ func (s *Server) renderPage(w http.ResponseWriter, r *http.Request, status int, 
 	d.Disk = s.diskInfo()
 	d.LanURLs = s.lanURLs()
 	d.Shortcut = s.cfg.ShortcutEnabled
+	d.User = currentUser(r)
+	d.CanSignUp = d.User == nil && s.canSignUp()
 	var buf bytes.Buffer
 	if err := t.ExecuteTemplate(&buf, "layout", d); err != nil {
 		s.serverError(w, r, err)

@@ -25,8 +25,8 @@ type Library struct {
 var nonAlnum = regexp.MustCompile(`[^a-z0-9]`)
 
 // AddFile stores the file as the original and queues the item for conversion.
-// move=true moves the file (upload); false copies it (import).
-func (l *Library) AddFile(src, originalName string, move bool) (*store.Item, error) {
+// move=true moves the file (upload); false copies it (import). userID is the channel (0 = none yet).
+func (l *Library) AddFile(src, originalName string, move bool, userID int64) (*store.Item, error) {
 	if err := l.Storage.EnsureDirs(); err != nil {
 		return nil, err
 	}
@@ -62,6 +62,7 @@ func (l *Library) AddFile(src, originalName string, move bool) (*store.Item, err
 
 	it := &store.Item{
 		Slug:         slug,
+		UserID:       userID,
 		Kind:         "video",
 		Title:        "", // automatic: recording date, or the file name (see the templates)
 		Status:       store.StatusQueued,

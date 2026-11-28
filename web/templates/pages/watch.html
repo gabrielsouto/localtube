@@ -1,8 +1,8 @@
 {{/* Video page: player, title, actions, description and "Up next". */}}
-{{define "content"}}{{with .Page}}{{$it := .Item}}
+{{define "content"}}{{with .Page}}{{$it := .Item}}{{$edit := .CanEdit}}
 <div class="mx-auto flex max-w-[1760px] flex-col gap-6 lg:flex-row lg:px-6 lg:pt-6" x-data="{ editOpen: false }">
     <div class="min-w-0 flex-1">
-        {{- if $it.Deleted}}
+        {{- if and $it.Deleted $edit}}
             <div class="mb-3 flex flex-wrap items-center gap-3 rounded-xl bg-amber-500/15 px-4 py-3 text-sm sm:mx-0 mx-3">
                 {{icon "trash-2" "size-5"}}
                 <span class="flex-1">{{t "This video is in the trash."}}</span>
@@ -36,13 +36,21 @@
         <div class="px-3 pt-3 sm:px-4 lg:px-0">
             <h1 class="text-lg font-semibold leading-snug sm:text-xl">{{.Title}}</h1>
             <div class="mt-3 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-                <p class="text-sm text-muted">
-                    {{views $it.Views}} · {{date $it.DisplayDate}}
-                </p>
+                {{- with .Channel}}
+                    <a href="{{url "/c/" .Handle}}" class="flex min-w-0 items-center gap-3">
+                        {{template "avatar" (dict "User" . "Class" "size-10 text-base")}}
+                        <span class="min-w-0">
+                            <span class="block truncate font-semibold leading-tight">{{.Name}}</span>
+                            <span class="block text-xs text-muted">{{videoCount $.Page.ChannelVideos}}</span>
+                        </span>
+                    </a>
+                {{- end}}
                 <div class="no-scrollbar -mx-3 flex gap-2 overflow-x-auto px-3 sm:mx-0 sm:px-0 xl:shrink-0">
+                    {{- if $edit}}
                     <button type="button" class="btn" x-on:click="editOpen = true">
                         {{icon "pencil" "size-4"}} {{t "Edit"}}
                     </button>
+                    {{- end}}
                     {{- if .HasAltOriginal}}
                         {{- if .UseOriginal}}
                             <a class="btn" href="{{url "/v/" $it.Slug}}">{{icon "film" "size-4"}} {{t "Compatible version"}}</a>
@@ -56,7 +64,7 @@
                     <a class="btn" href="{{origURL $it}}?download={{$it.OriginalName}}" download="{{$it.OriginalName}}">
                         {{icon "download" "size-4"}} {{t "Download original"}}
                     </a>
-                    {{- if not $it.Deleted}}
+                    {{- if and $edit (not $it.Deleted)}}
                         <form method="post" action="{{url "/v/" $it.Slug "/delete"}}" class="contents"
                               data-confirm="{{t "Move this video to the trash?"}}">
                             <button class="btn">{{icon "trash-2" "size-4"}} {{t "Delete"}}</button>
@@ -68,6 +76,7 @@
             <!-- Description and details -->
             <div class="mt-3 rounded-xl bg-surface p-3 text-sm" x-data="{ more: false }">
                 <p class="font-medium">
+                    {{views $it.Views}}{{" · "}}
                     {{- if $it.CapturedAt}}
                         {{t "Recorded on %s" (dateTime $it.DisplayDate)}}
                     {{- else}}
@@ -80,7 +89,7 @@
                 {{- if $it.Description}}
                     <p class="mt-2 whitespace-pre-line break-words">{{$it.Description}}</p>
                 {{- else}}
-                    <p class="mt-2 text-muted">{{t "No description."}} <button type="button" class="font-medium text-fg hover:underline" x-on:click="editOpen = true">{{t "Add"}}</button></p>
+                    <p class="mt-2 text-muted">{{t "No description."}}{{if $edit}} <button type="button" class="font-medium text-fg hover:underline" x-on:click="editOpen = true">{{t "Add"}}</button>{{end}}</p>
                 {{- end}}
                 <button type="button" class="mt-2 font-medium" x-on:click="more = !more" x-text="more ? {{json (t "Show less")}} : {{json (t "File details")}}">{{t "File details"}}</button>
                 <dl x-cloak x-show="more" class="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-muted">
@@ -107,7 +116,7 @@
                         <dd class="whitespace-pre-wrap break-words font-mono text-xs text-red-500">{{$it.Error}}</dd>
                     {{- end}}
                 </dl>
-                {{- if $it.IsReady}}
+                {{- if and $it.IsReady $edit}}
                     <form method="post" action="{{url "/v/" $it.Slug "/reprocess"}}" x-cloak x-show="more"
                           data-confirm="{{t "Make the browser copy again from the original?"}}">
                         <button class="mt-3 inline-block text-xs text-muted hover:underline">{{t "Convert again"}}</button>
@@ -130,6 +139,7 @@
     </aside>
 
     <!-- Edit -->
+    {{- if $edit}}
     <div x-cloak x-show="editOpen" class="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center" x-transition.opacity
          x-on:keydown.escape.window="editOpen = false">
         <div class="w-full max-w-lg rounded-t-2xl bg-bg p-5 pb-safe shadow-xl sm:rounded-2xl" x-on:click.outside="editOpen = false">
@@ -150,5 +160,6 @@
             </form>
         </div>
     </div>
+{{- end}}
 </div>
 {{end}}{{end}}

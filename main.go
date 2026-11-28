@@ -73,7 +73,8 @@ func usage() {
 
 Usage:
   localtube [serve] [options]          start the website
-  localtube import [options] <path>    import videos from a folder or files (copies; -move moves)
+  localtube import [options] <path>    import videos from a folder or files (copies; -move moves;
+                                       -channel @handle picks the channel)
   localtube config                     print every setting, with its default, as a config file
   localtube version
 
@@ -157,7 +158,7 @@ func serve(args []string) error {
 	if cfg.Dev {
 		webFS = os.DirFS("web")
 	}
-	srv, err := server.New(cfg, a.store, a.storage, a.lib, w, webFS, a.log)
+	srv, err := server.New(cfg, a.store, a.storage, a.lib, w, tr, webFS, a.log)
 	if err != nil {
 		return err
 	}
@@ -237,9 +238,22 @@ func importCmd(args []string) error {
 		fmt.Println("No videos found.")
 		return nil
 	}
+	var owner *store.User
+	if a.cfg.Channel != "" {
+		if owner, err = a.store.UserByHandle(a.cfg.Channel); err != nil {
+			return fmt.Errorf("channel %s not found", a.cfg.Channel)
+		}
+	} else if owner, err = a.store.FirstAdmin(); err != nil {
+		return err
+	}
+	var ownerID int64
+	if owner != nil {
+		ownerID = owner.ID
+		fmt.Printf("Channel: %s (@%s)\n", owner.Name, owner.Handle)
+	}
 	count := 0
 	for _, f := range files {
-		it, err := a.lib.AddFile(f, filepath.Base(f), a.cfg.Move)
+		it, err := a.lib.AddFile(f, filepath.Base(f), a.cfg.Move, ownerID)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "x %s: %v\n", filepath.Base(f), err)
 			continue

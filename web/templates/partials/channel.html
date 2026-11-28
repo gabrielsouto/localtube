@@ -1,0 +1,30 @@
+{{/* Pieces of the channel forms (sign-up, settings, accounts). */}}
+
+{{/* Error message above a form. Takes a string ("" = nothing). */}}
+{{define "form_error"}}
+{{- if .}}
+    <p class="flex items-center gap-2 rounded-xl bg-red-500/10 px-3 py-2.5 text-sm text-red-600 dark:text-red-400" role="alert">
+        {{icon "circle-alert" "size-5 shrink-0"}} {{.}}
+    </p>
+{{- end}}
+{{end}}
+
+{{/* Channel name and @handle (suggested from the name while the handle is untouched).
+     Needs x-data="channelForm(name, handle)" around it. */}}
+{{define "channel_fields"}}
+<label class="flex flex-col gap-1.5 text-sm font-medium">
+    {{t "Channel name"}}
+    <input class="input" type="text" name="name" maxlength="60" required x-model="name" x-on:input="suggest()"
+           placeholder="{{t "e.g. Ana, Dad, Family trips"}}" autocomplete="nickname">
+</label>
+<label class="flex flex-col gap-1.5 text-sm font-medium">
+    {{t "@handle"}}
+    <div class="flex items-center rounded-xl border border-line bg-bg transition focus-within:border-brand focus-within:ring-1 focus-within:ring-brand">
+        <span class="pl-3 text-muted">@</span>
+        <input class="w-full bg-transparent py-2 pl-0.5 pr-3 text-[15px] outline-none" type="text" name="handle" required
+               minlength="3" maxlength="30" pattern="[a-z0-9][a-z0-9._\-]{2,29}" x-model="handle" x-on:input="touched = true; handle = clean(handle)"
+               autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
+    </div>
+    <span class="text-xs font-normal text-muted">{{t "Used to sign in and in the channel's address. Lowercase letters, numbers, dot, dash or underscore."}}</span>
+</label>
+{{end}}

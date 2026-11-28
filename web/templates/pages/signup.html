@@ -1,0 +1,37 @@
+{{/* Create a channel (an account). The very first one is the administrator. */}}
+{{define "content"}}{{with .Page}}{{$f := .Form}}
+<div class="mx-auto flex max-w-sm flex-col px-5 py-12 sm:py-16" x-data="channelForm({{json $f.Name}}, {{json $f.Handle}})">
+    <div class="flex flex-col items-center text-center">
+        {{logo "size-14"}}
+        <h1 class="mt-4 text-2xl font-semibold">{{t "Create your channel"}}</h1>
+        {{- if .First}}
+            <p class="mt-2 text-sm text-muted">{{t "This is the first channel: it will be the administrator, who can create channels for other people."}}</p>
+            {{- if gt .Orphans 0}}
+                <p class="mt-3 flex items-start gap-2 rounded-xl bg-surface px-3 py-2.5 text-left text-sm">
+                    {{icon "info" "size-5 shrink-0 text-sky-500"}}
+                    <span>{{if eq .Orphans 1}}{{t "The video already in the library will go to this channel."}}{{else}}{{t "The %d videos already in the library will go to this channel." .Orphans}}{{end}}</span>
+                </p>
+            {{- end}}
+        {{- else}}
+            <p class="mt-2 text-sm text-muted">{{t "Each person has a channel with their own videos."}}</p>
+        {{- end}}
+    </div>
+    <form method="post" action="{{url "/signup"}}" class="mt-8 flex flex-col gap-4">
+        <input type="hidden" name="next" value="{{.Next}}">
+        {{template "form_error" $f.Error}}
+        {{template "channel_fields" $f}}
+        <label class="flex flex-col gap-1.5 text-sm font-medium">
+            {{t "Password"}}
+            <input class="input" type="password" name="password" required minlength="6" autocomplete="new-password">
+        </label>
+        <label class="flex flex-col gap-1.5 text-sm font-medium">
+            {{t "Password again"}}
+            <input class="input" type="password" name="password2" required minlength="6" autocomplete="new-password">
+        </label>
+        <button class="btn btn-brand mt-2 h-11 text-[15px]">{{t "Create channel"}}</button>
+    </form>
+    {{- if not .First}}
+        <p class="mt-8 text-center text-sm text-muted">{{t "Already have a channel?"}} <a class="font-medium text-fg hover:underline" href="{{url "/login"}}">{{t "Sign in"}}</a></p>
+    {{- end}}
+</div>
+{{end}}{{end}}

@@ -5,6 +5,12 @@
      x-on:drop.prevent="dragging = false; add($event.dataTransfer.files)">
     <h1 class="text-2xl font-semibold">{{t "Upload videos"}}</h1>
     <p class="mt-1 text-sm text-muted">{{t "The original file is kept as it is. A copy that plays in any browser is made automatically."}}</p>
+    {{- with .Channel}}
+        <a href="{{url "/c/" .Handle}}" class="mt-4 inline-flex items-center gap-2.5 rounded-full bg-surface py-1 pl-1 pr-4 text-sm hover:bg-surface-2">
+            {{template "avatar" (dict "User" . "Class" "size-7 text-xs")}}
+            <span>{{t "Uploading to"}} <b class="font-medium">{{.Name}}</b></span>
+        </a>
+    {{- end}}
 
     <!-- Selection -->
     <label class="mt-6 flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-6 py-10 text-center transition"
