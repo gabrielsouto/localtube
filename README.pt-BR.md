@@ -30,7 +30,8 @@ HDR e Dolby Vision do iPhone.
 - **Intel Quick Sync**: com GPU Intel, a conversão roda nela (2 a 3 vezes mais rápida em vídeos SDR, bem
   menos CPU), voltando sozinha para o processador se algo falhar.
 - **Interface no estilo do YouTube**: grade com filtros por ano e HDR, busca, página do vídeo com "A
-  seguir", continua de onde parou, tema claro e escuro, layout de celular, instalável como app.
+  seguir", "Gostei" (um por conta, sem "Não gostei"), continua de onde parou, tema claro e escuro, layout
+  de celular, instalável como app.
 - **Assista o original** em qualidade máxima em aparelhos que tocam HEVC (iPhone, Mac), ou baixe.
 - **Lixeira**: vídeos excluídos podem ser restaurados; só "Apagar de vez" remove os arquivos.
 - **Inglês e português**, escolhido pelo navegador ou fixo na configuração.

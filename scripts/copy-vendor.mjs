@@ -28,7 +28,7 @@ const icons = [
     'arrow-left', 'loader-circle', 'ellipsis-vertical', 'image', 'monitor-play', 'cloud-upload',
     'list-video', 'eye', 'calendar', 'chevron-down', 'chevron-up', 'trash', 'info', 'wifi-off', 'smartphone',
     'users', 'square-play', 'shield-user', 'circle-user-round', 'log-out', 'settings', 'key-round', 'user-plus',
-    'camera', 'image-plus',
+    'camera', 'image-plus', 'thumbs-up',
 ];
 mkdirSync(out('icons'), { recursive: true });
 for (const name of icons) {

@@ -4,6 +4,10 @@ package i18n
 // A list of pairs instead of a map literal: gofmt never aligns its columns, so the
 // formatting is the same on every Go version.
 var ptChannels = [][2]string{
+	{"Like", "Gostei"},
+	{"I like this", "Gostei"},
+	{"Remove like", "Remover o gostei"},
+	{"Sign in to like this video", "Faça login para curtir este vídeo"},
 	{"Channels", "Canais"},
 	{"Your channel", "Seu canal"},
 	{"You", "Você"},

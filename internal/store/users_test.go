@@ -86,3 +86,35 @@ func TestChannels(t *testing.T) {
 		t.Fatalf("session after sign-out everywhere: %v", err)
 	}
 }
+
+func TestLikes(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "test.db"), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ana, bob := &User{Handle: "ana", Name: "Ana", PasswordHash: "x"}, &User{Handle: "bob", Name: "Bob", PasswordHash: "x"}
+	s.CreateUser(ana)
+	s.CreateUser(bob)
+	it := &Item{Slug: "v1", UserID: ana.ID, OriginalName: "a.mov", OriginalFile: "originals/v1.mov"}
+	if err := s.Insert(it); err != nil {
+		t.Fatal(err)
+	}
+	s.SetLike(it.ID, ana.ID, true)
+	s.SetLike(it.ID, ana.ID, true) // twice still counts once
+	if n, liked, _ := s.SetLike(it.ID, bob.ID, true); n != 2 || !liked {
+		t.Fatalf("after two likes: %d %v", n, liked)
+	}
+	if n, liked, _ := s.SetLike(it.ID, ana.ID, false); n != 1 || liked {
+		t.Fatalf("after unlike: %d %v", n, liked)
+	}
+	if n, liked, _ := s.Likes(it.ID, 0); n != 1 || liked {
+		t.Fatalf("visitor view: %d %v", n, liked)
+	}
+	if err := s.Delete(it.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n, _, _ := s.Likes(it.ID, 0); n != 0 {
+		t.Fatalf("likes left after deleting the video: %d", n)
+	}
+}

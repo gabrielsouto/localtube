@@ -142,3 +142,21 @@
     </div>
 {{- end}}
 {{end}}
+
+{{/* Like button with its count (only like, no dislike). Takes likeState. Visitors go to sign in. */}}
+{{define "like_button"}}
+{{- if .SignedIn}}
+<form method="post" action="{{url "/v/" .Slug "/like"}}" class="contents"
+      hx-post="{{url "/v/" .Slug "/like"}}" hx-target="this" hx-swap="outerHTML">
+    <button class="btn {{if .Liked}}btn-primary{{end}}" aria-pressed="{{if .Liked}}true{{else}}false{{end}}"
+            title="{{if .Liked}}{{t "Remove like"}}{{else}}{{t "I like this"}}{{end}}">
+        {{icon "thumbs-up" (cond .Liked "size-4 fill-current" "size-4")}}
+        <span>{{if gt .Count 0}}{{.Count}}{{else}}{{t "Like"}}{{end}}</span>
+    </button>
+</form>
+{{- else}}
+<a class="btn" href="{{url "/login"}}?next=/v/{{.Slug}}" title="{{t "Sign in to like this video"}}">
+    {{icon "thumbs-up" "size-4"}} <span>{{if gt .Count 0}}{{.Count}}{{else}}{{t "Like"}}{{end}}</span>
+</a>
+{{- end}}
+{{end}}

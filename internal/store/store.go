@@ -152,6 +152,14 @@ var migrations = []string{
 	ALTER TABLE media_items ADD COLUMN user_id INTEGER REFERENCES users (id);
 	CREATE INDEX media_items_user ON media_items (user_id, deleted);
 	ALTER TABLE uploads ADD COLUMN user_id INTEGER;`,
+	// 3: likes, one per account and video
+	`CREATE TABLE likes (
+		user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+		item_id INTEGER NOT NULL REFERENCES media_items (id) ON DELETE CASCADE,
+		created TEXT NOT NULL,
+		PRIMARY KEY (user_id, item_id)
+	) WITHOUT ROWID;
+	CREATE INDEX likes_item ON likes (item_id);`,
 }
 
 func (s *Store) migrate() error {

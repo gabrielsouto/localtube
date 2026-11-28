@@ -176,6 +176,7 @@ type watchPage struct {
 	Channel        *store.User // nil = video without a channel
 	ChannelVideos  int
 	CanEdit        bool
+	Like           likeState
 	Title          string
 	Next           []*store.Item
 	HasAltOriginal bool
@@ -213,6 +214,10 @@ func (s *Server) handleWatch(w http.ResponseWriter, r *http.Request) {
 	playable := ext == "mov" || ext == "mp4" || ext == "m4v"
 	p := watchPage{Item: it, Title: title(s.lang(r), it), Next: next, Quality: it.QualityLabel(), W: it.Width, H: it.Height,
 		CanEdit: canEdit(currentUser(r), it)}
+	if p.Like, err = s.likeState(r, it); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
 	if it.UserID != 0 {
 		if ch, err := s.store.UserByID(it.UserID); err == nil {
 			p.Channel = ch
@@ -330,6 +335,59 @@ func (s *Server) handleDestroy(w http.ResponseWriter, r *http.Request) {
 	}
 	s.setFlash(w, "success", l.T("Video permanently deleted."), "")
 	http.Redirect(w, r, s.url("/trash"), http.StatusSeeOther)
+}
+
+// likeState is what the like button shows.
+type likeState struct {
+	Slug     string
+	Count    int
+	Liked    bool
+	SignedIn bool
+}
+
+func (s *Server) likeState(r *http.Request, it *store.Item) (likeState, error) {
+	st := likeState{Slug: it.Slug}
+	var uid int64
+	if u := currentUser(r); u != nil {
+		uid, st.SignedIn = u.ID, true
+	}
+	var err error
+	st.Count, st.Liked, err = s.store.Likes(it.ID, uid)
+	return st, err
+}
+
+// handleLike likes the video, or stops liking it if it was already liked (no dislike).
+func (s *Server) handleLike(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	it, ok := s.item(w, r)
+	if !ok {
+		return
+	}
+	if it.Deleted != nil && !canEdit(u, it) {
+		s.notFound(w, r, s.lang(r).T("Video not found."))
+		return
+	}
+	_, liked, err := s.store.Likes(it.ID, u.ID)
+	if err == nil {
+		_, _, err = s.store.SetLike(it.ID, u.ID, !liked)
+	}
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	if r.Header.Get("HX-Request") == "" {
+		http.Redirect(w, r, s.url("/v/"+it.Slug), http.StatusSeeOther)
+		return
+	}
+	st, err := s.likeState(r, it)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.renderPartial(w, r, "like_button", st)
 }
 
 func (s *Server) handleReprocess(w http.ResponseWriter, r *http.Request) {

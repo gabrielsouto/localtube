@@ -46,6 +46,7 @@
                     </a>
                 {{- end}}
                 <div class="no-scrollbar -mx-3 flex gap-2 overflow-x-auto px-3 sm:mx-0 sm:px-0 xl:shrink-0">
+                    {{template "like_button" .Like}}
                     {{- if $edit}}
                     <button type="button" class="btn" x-on:click="editOpen = true">
                         {{icon "pencil" "size-4"}} {{t "Edit"}}
