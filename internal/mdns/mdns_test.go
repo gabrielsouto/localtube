@@ -1,6 +1,7 @@
 package mdns
 
 import (
+	"bytes"
 	"io"
 	"log/slog"
 	"net"
@@ -28,11 +29,11 @@ func TestAnswers(t *testing.T) {
 	ip := net.IPv4(192, 168, 1, 50)
 	peer := &net.UDPAddr{IP: net.IPv4(192, 168, 1, 9), Port: port}
 
-	for _, typ := range []dnsmessage.Type{dnsmessage.TypeA, dnsmessage.TypeAAAA} {
-		b, unicast := r.handle(query(t, "LocalTube.local.", typ), peer, ip)
+	for _, typ := range []dnsmessage.Type{dnsmessage.TypeA, dnsmessage.TypeAAAA, 65} {
+		b, one := r.handle(query(t, "LocalTube.local.", typ), peer, ip)
 		var m dnsmessage.Message
-		if err := m.Unpack(b); err != nil || unicast {
-			t.Fatalf("%v: %v, unicast %v", typ, err, unicast)
+		if err := m.Unpack(b); err != nil || !bytes.Equal(b, one) { // the question asks for an answer only to it
+			t.Fatalf("%v: %v, %d and %d bytes", typ, err, len(b), len(one))
 		}
 		if !m.Response || m.ID != 0 || len(m.Questions) != 0 || len(m.Answers) != 2 {
 			t.Fatalf("%v: %+v", typ, m)
@@ -44,10 +45,10 @@ func TestAnswers(t *testing.T) {
 	}
 
 	// a plain DNS client gets its question and id back
-	b, unicast := r.handle(query(t, "localtube.local.", dnsmessage.TypeA), &net.UDPAddr{IP: peer.IP, Port: 40000}, ip)
+	all, b := r.handle(query(t, "localtube.local.", dnsmessage.TypeA), &net.UDPAddr{IP: peer.IP, Port: 40000}, ip)
 	var m dnsmessage.Message
-	if err := m.Unpack(b); err != nil || !unicast || m.ID != 7 || len(m.Questions) != 1 || len(m.Answers) != 1 || m.Answers[0].Header.Class != dnsmessage.ClassINET {
-		t.Errorf("%v %v %+v", err, unicast, m)
+	if err := m.Unpack(b); err != nil || all != nil || m.ID != 7 || len(m.Questions) != 1 || len(m.Answers) != 1 || m.Answers[0].Header.Class != dnsmessage.ClassINET {
+		t.Errorf("%v %v %+v", err, all, m)
 	}
 
 	for _, name := range []string{"localtube.", "x.localtube.local.", "printer.local."} {

@@ -21,8 +21,10 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	_ "time/tzdata" // time zones inside the binary (Docker, Windows)
@@ -223,8 +225,8 @@ func serve(args []string) error {
 		tlsSrv = &http.Server{
 			Handler: httpSrv.Handler, ReadHeaderTimeout: httpSrv.ReadHeaderTimeout, IdleTimeout: httpSrv.IdleTimeout,
 			TLSConfig: ca.Config(srv.PublicHost()),
-			// browsers that don't trust the certificate yet would fill the log with handshake errors
-			ErrorLog: log.New(io.Discard, "", 0),
+			// browsers that don't trust the certificate yet repeat the same error all the time
+			ErrorLog: log.New(&onceLog{log: a.log, seen: map[string]bool{}}, "", 0),
 		}
 		a.log.Info("HTTPS address (live broadcasts from phones)", "url", "https://localhost"+portOf(cfg.HTTPSAddr)+cfg.BasePath)
 		go func() { errCh <- tlsSrv.ServeTLS(lnTLS, "", "") }()
@@ -248,6 +250,26 @@ func serve(args []string) error {
 	<-workerDone
 	return nil
 }
+
+// onceLog logs each different HTTPS error of each device once.
+type onceLog struct {
+	log  *slog.Logger
+	mu   sync.Mutex
+	seen map[string]bool
+}
+
+func (o *onceLog) Write(b []byte) (int, error) {
+	msg := clientPort.ReplaceAllString(strings.TrimSpace(string(b)), "$1:")
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if !o.seen[msg] && len(o.seen) < 200 {
+		o.seen[msg] = true
+		o.log.Info("https", "msg", msg)
+	}
+	return len(b), nil
+}
+
+var clientPort = regexp.MustCompile(`(error from .+?):\d+:`)
 
 func portOf(addr string) string {
 	if _, p, err := net.SplitHostPort(addr); err == nil && p != "80" {

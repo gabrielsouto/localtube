@@ -14,18 +14,22 @@ import (
 
 	"golang.org/x/net/dns/dnsmessage"
 	"golang.org/x/net/ipv4"
+	"golang.org/x/net/ipv6"
 )
 
 const (
 	port = 5353
-	// how long others may remember the answer; short, so a new IP address is noticed soon
-	ttl      = 60
+	// how long others may remember the answer, in seconds; a new address replaces it at once
+	ttl      = 120
 	typeNSEC = dnsmessage.Type(47)
 	// top bit of the class: in answers, "forget older addresses"; in questions, "answer only to me"
 	topBit = 1 << 15
 )
 
-var group = net.IPv4(224, 0, 0, 251)
+var (
+	group4 = net.IPv4(224, 0, 0, 251)
+	group6 = net.ParseIP("ff02::fb")
+)
 
 // Address is a network adapter and this computer's IPv4 address on it.
 type Address struct {
@@ -47,9 +51,9 @@ type Responder struct {
 }
 
 type conn struct {
-	pc *ipv4.PacketConn
-	c  *net.UDPConn
-	ip net.IP
+	c     *net.UDPConn
+	group *net.UDPAddr
+	ip    net.IP // the address to answer with
 }
 
 // Run answers until ctx ends, following changes of network and address.
@@ -76,7 +80,9 @@ func (r *Responder) refresh() {
 	now := map[string]Address{}
 	for _, a := range r.Addresses() {
 		if ip := a.IP.To4(); ip != nil {
-			now[fmt.Sprintf("%d %s", a.Interface.Index, ip)] = Address{a.Interface, ip}
+			key := fmt.Sprintf("%d %s", a.Interface.Index, ip)
+			now[key] = Address{a.Interface, ip}
+			now[key+v6] = now[key]
 		}
 	}
 	r.mu.Lock()
@@ -85,14 +91,23 @@ func (r *Responder) refresh() {
 		if _, ok := now[key]; !ok {
 			c.c.Close()
 			delete(r.conns, key)
-			delete(r.mine, c.ip.String())
 		}
 	}
+	clear(r.mine)
 	for key, a := range now {
-		if r.conns[key] != nil {
+		r.mine[a.IP.String()] = true
+		if c := r.conns[key]; c != nil {
+			// Say it again from time to time: Wi-Fi loses part of the questions (sent to everyone,
+			// without confirmation), and this also answers whoever is still waiting.
+			if b, err := r.answer(c.ip); err == nil {
+				c.send(b)
+			}
 			continue
 		}
-		c, err := listen(a)
+		c, err := listen(a, strings.HasSuffix(key, v6))
+		if err != nil && strings.HasSuffix(key, v6) {
+			continue // IPv6 is a second way to ask: many networks don't have it
+		}
 		if err != nil {
 			if !r.failing[key] {
 				r.failing[key] = true
@@ -102,8 +117,9 @@ func (r *Responder) refresh() {
 		}
 		delete(r.failing, key)
 		r.conns[key] = c
-		r.mine[a.IP.String()] = true
-		r.Log.Info("local name", "name", r.Name, "ip", a.IP, "adapter", a.Interface.Name)
+		if !strings.HasSuffix(key, v6) {
+			r.Log.Info("local name", "name", r.Name, "ip", a.IP, "adapter", a.Interface.Name)
+		}
 		go r.serve(c)
 		go func() { // announce, so whoever knew an older address replaces it
 			for range 2 {
@@ -116,26 +132,42 @@ func (r *Responder) refresh() {
 	}
 }
 
-func listen(a Address) (*conn, error) {
+// v6 ends the key of the connections where questions come over IPv6. The answer is the same (the
+// IPv4 address): some devices ask only one way.
+const v6 = " v6"
+
+func listen(a Address, overV6 bool) (*conn, error) {
 	// Shares the port with other programs that use mDNS (Windows itself, browsers...)
-	c, err := net.ListenMulticastUDP("udp4", &a.Interface, &net.UDPAddr{IP: group, Port: port})
+	if overV6 {
+		g := &net.UDPAddr{IP: group6, Port: port, Zone: a.Interface.Name}
+		c, err := net.ListenMulticastUDP("udp6", &a.Interface, g)
+		if err != nil {
+			return nil, err
+		}
+		pc := ipv6.NewPacketConn(c)
+		pc.SetMulticastHopLimit(255)
+		pc.SetHopLimit(255)
+		pc.SetMulticastLoopback(true)
+		return &conn{c: c, group: g, ip: a.IP}, nil
+	}
+	g := &net.UDPAddr{IP: group4, Port: port}
+	c, err := net.ListenMulticastUDP("udp4", &a.Interface, g)
 	if err != nil {
 		return nil, err
 	}
 	pc := ipv4.NewPacketConn(c)
 	pc.SetMulticastTTL(255)
+	pc.SetTTL(255)
 	pc.SetMulticastLoopback(true) // this computer also uses the name
-	return &conn{pc: pc, c: c, ip: a.IP}, nil
+	return &conn{c: c, group: g, ip: a.IP}, nil
 }
 
-func (c *conn) send(b []byte) {
-	c.pc.WriteTo(b, nil, &net.UDPAddr{IP: group, Port: port})
-}
+func (c *conn) send(b []byte) { c.c.WriteToUDP(b, c.group) }
 
 func (r *Responder) serve(c *conn) {
 	buf := make([]byte, 9000)
 	for {
-		n, _, from, err := c.pc.ReadFrom(buf)
+		n, src, err := c.c.ReadFromUDP(buf)
 		if err != nil {
 			if ne, ok := err.(net.Error); ok && ne.Timeout() {
 				continue
@@ -151,58 +183,54 @@ func (r *Responder) serve(c *conn) {
 			r.mu.Unlock()
 			return
 		}
-		src, ok := from.(*net.UDPAddr)
-		if !ok {
-			continue
+		toAll, toOne := r.handle(buf[:n], src, c.ip)
+		if toOne != nil {
+			c.c.WriteToUDP(toOne, src)
 		}
-		reply, unicast := r.handle(buf[:n], src, c.ip)
-		switch {
-		case reply == nil:
-		case unicast:
-			c.pc.WriteTo(reply, nil, src)
-		default:
-			c.send(reply)
+		if toAll != nil {
+			c.send(toAll)
 		}
 	}
 }
 
-// handle makes the answer to a message (nil = none).
-func (r *Responder) handle(msg []byte, src *net.UDPAddr, ip net.IP) (reply []byte, unicast bool) {
+// handle makes the answers to a message: to the whole network and to who asked (nil = none).
+func (r *Responder) handle(msg []byte, src *net.UDPAddr, ip net.IP) (toAll, toOne []byte) {
 	var p dnsmessage.Parser
 	h, err := p.Start(msg)
 	if err != nil {
-		return nil, false
+		return nil, nil
 	}
 	if h.Response {
 		r.checkConflict(&p)
-		return nil, false
+		return nil, nil
 	}
 	for {
 		q, err := p.Question()
 		if err != nil {
-			return nil, false
+			return nil, nil
 		}
 		if !strings.EqualFold(strings.TrimSuffix(q.Name.String(), "."), r.Name) || q.Class&^topBit != dnsmessage.ClassINET {
 			continue
 		}
-		switch q.Type {
-		case dnsmessage.TypeA, dnsmessage.TypeAAAA, dnsmessage.TypeALL:
-		default:
-			continue
-		}
+		// Whatever the type, there is an answer: that only the IPv4 address exists. Safari also asks
+		// for HTTPS records (type 65) and could wait for them.
 		if src.Port != port {
 			// a simple DNS client: a normal answer, only to it
-			b, err := r.build(h.ID, &q, q.Type != dnsmessage.TypeAAAA, ip)
+			b, err := r.build(h.ID, &q, q.Type == dnsmessage.TypeA || q.Type == dnsmessage.TypeALL, ip)
 			if err != nil {
-				return nil, false
+				return nil, nil
 			}
-			return b, true
+			return nil, b
 		}
 		b, err := r.answer(ip)
 		if err != nil {
-			return nil, false
+			return nil, nil
 		}
-		return b, false
+		if q.Class&topBit != 0 {
+			// asked for an answer only to it. Wi-Fi loses multicast more easily, so send both.
+			return b, b
+		}
+		return b, nil
 	}
 }
 

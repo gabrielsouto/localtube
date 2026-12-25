@@ -68,10 +68,7 @@ func (s *Server) redirectToHTTPS(w http.ResponseWriter, r *http.Request) {
 	name := s.localName()
 	switch {
 	case name != "" && (host == name || host == s.cfg.LocalName):
-	case net.ParseIP(host).To4() != nil:
-		if name != "" {
-			host = name // the name keeps working when the IP changes
-		}
+	case net.ParseIP(host).To4() != nil: // stays on the IP: this device may not find the name
 	default:
 		http.Error(w, "unknown host", http.StatusMisdirectedRequest)
 		return
