@@ -13,6 +13,7 @@ services:
     restart: unless-stopped
     ports:
       - "8090:8090"
+      - "8443:8443" # HTTPS, to broadcast live from phones
     environment:
       TZ: UTC # your time zone, e.g. America/New_York or Europe/Lisbon
       # The container can't see the computer's network address, so tell it here. It is shown

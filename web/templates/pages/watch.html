@@ -27,6 +27,8 @@
                        data-icon-url="{{asset "vendor/plyr/plyr.svg"}}">
                     <source src="{{.Src}}" type="video/mp4">
                 </video>
+            {{- else if .Live}}
+                {{template "live_player" (dict "Item" $it "Live" .Live)}}
             {{- else}}
                 {{template "player_pending" $it}}
             {{- end}}
@@ -47,6 +49,11 @@
                 {{- end}}
                 <div class="no-scrollbar -mx-3 flex gap-2 overflow-x-auto px-3 sm:mx-0 sm:px-0 xl:shrink-0">
                     {{template "like_button" .Like}}
+                    {{- if and .Live $edit}}
+                        <form method="post" action="{{url "/v/" $it.Slug "/end"}}" class="contents" data-confirm="{{t "End this live?"}}">
+                            <button class="btn btn-danger">{{icon "circle-stop" "size-4"}} {{t "End live"}}</button>
+                        </form>
+                    {{- end}}
                     {{- if $edit}}
                     <button type="button" class="btn" x-on:click="editOpen = true">
                         {{icon "pencil" "size-4"}} {{t "Edit"}}
@@ -62,10 +69,12 @@
                             </a>
                         {{- end}}
                     {{- end}}
+                    {{- if $it.OriginalFile}}
                     <a class="btn" href="{{origURL $it}}?download={{$it.OriginalName}}" download="{{$it.OriginalName}}">
                         {{icon "download" "size-4"}} {{t "Download original"}}
                     </a>
-                    {{- if and $edit (not $it.Deleted)}}
+                    {{- end}}
+                    {{- if and $edit (not $it.Deleted) (not .Live)}}
                         <form method="post" action="{{url "/v/" $it.Slug "/delete"}}" class="contents"
                               data-confirm="{{t "Move this video to the trash?"}}">
                             <button class="btn">{{icon "trash-2" "size-4"}} {{t "Delete"}}</button>
@@ -78,7 +87,9 @@
             <div class="mt-3 rounded-xl bg-surface p-3 text-sm" x-data="{ more: false }">
                 <p class="font-medium">
                     {{views $it.Views}}{{" · "}}
-                    {{- if $it.CapturedAt}}
+                    {{- if .Live}}
+                        {{t "Live since %s" (dateTime $it.DisplayDate)}}
+                    {{- else if $it.CapturedAt}}
                         {{t "Recorded on %s" (dateTime $it.DisplayDate)}}
                     {{- else}}
                         {{t "Uploaded on %s" (dateTime $it.Created)}}
@@ -92,6 +103,7 @@
                 {{- else}}
                     <p class="mt-2 text-muted">{{t "No description."}}{{if $edit}} <button type="button" class="font-medium text-fg hover:underline" x-on:click="editOpen = true">{{t "Add"}}</button>{{end}}</p>
                 {{- end}}
+                {{- if $it.OriginalFile}}
                 <button type="button" class="mt-2 font-medium" x-on:click="more = !more" x-text="more ? {{json (t "Show less")}} : {{json (t "File details")}}">{{t "File details"}}</button>
                 <dl x-cloak x-show="more" class="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-muted">
                     <dt>{{t "Original file"}}</dt>
@@ -117,6 +129,7 @@
                         <dd class="whitespace-pre-wrap break-words font-mono text-xs text-red-500">{{$it.Error}}</dd>
                     {{- end}}
                 </dl>
+                {{- end}}
                 {{- if and $it.IsReady $edit}}
                     <form method="post" action="{{url "/v/" $it.Slug "/reprocess"}}" x-cloak x-show="more"
                           data-confirm="{{t "Make the browser copy again from the original?"}}">

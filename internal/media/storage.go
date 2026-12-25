@@ -16,12 +16,14 @@ import (
 //	thumbs/     thumbnails
 //	channels/   channel pictures (avatar and banner)
 //	.incoming/  uploads in progress (never served)
+//	.live/      live broadcasts: what the phone sent and the pieces viewers play
 const (
 	Originals = "originals"
 	Web       = "web"
 	Thumbs    = "thumbs"
 	Channels  = "channels"
 	Incoming  = ".incoming"
+	Live      = ".live"
 )
 
 // Storage resolves paths relative to the media folder.
@@ -77,7 +79,7 @@ func (s *Storage) Remove(rel string) error {
 
 // EnsureDirs creates the folders if needed.
 func (s *Storage) EnsureDirs() error {
-	for _, d := range []string{Originals, Web, Thumbs, Channels, Incoming} {
+	for _, d := range []string{Originals, Web, Thumbs, Channels, Incoming, Live} {
 		if err := os.MkdirAll(filepath.Join(s.Base, d), 0o755); err != nil {
 			return fmt.Errorf("could not create folder %s: %w", d, err)
 		}
@@ -87,6 +89,9 @@ func (s *Storage) EnsureDirs() error {
 
 // IncomingDir is the folder of uploads in progress.
 func (s *Storage) IncomingDir() string { return filepath.Join(s.Base, Incoming) }
+
+// LiveDir is the folder of live broadcasts.
+func (s *Storage) LiveDir() string { return filepath.Join(s.Base, Live) }
 
 // DiskSpace returns the free and total space of the media folder's disk.
 func (s *Storage) DiskSpace() (free, total int64, err error) {

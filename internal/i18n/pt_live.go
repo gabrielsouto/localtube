@@ -1,0 +1,60 @@
+package i18n
+
+// Brazilian Portuguese for live broadcasts (merged into pt at start-up, see pt_channels.go).
+var ptLive = [][2]string{
+	{"Go live", "Transmitir ao vivo"},
+	{"Live", "Live"},
+	{"LIVE", "AO VIVO"},
+	{"Live now", "Ao vivo agora"},
+	{"Create", "Criar"},
+	{"Watching now", "Assistindo agora"},
+	{"Live since %s", "Ao vivo desde %s"},
+	{"Live from %s", "Live de %s"},
+	{"Saving the live…", "Salvando a live…"},
+	{"End live", "Encerrar live"},
+	{"End this live?", "Encerrar esta live?"},
+	{"End the live?", "Encerrar a live?"},
+	{"This live has ended.", "Esta live foi encerrada."},
+	{"The live ended before anything was recorded.", "A live terminou antes de gravar alguma coisa."},
+	{"The recording of the live is still being saved. Try again in a moment.", "A gravação da live ainda está sendo salva. Tente de novo daqui a pouco."},
+	{"The live has ended. Its recording will be here in a moment.", "A live terminou. A gravação aparece aqui em instantes."},
+	{"The live is starting…", "A live está começando…"},
+	{"Waiting for the phone to reconnect…", "Esperando o celular reconectar…"},
+	{"Tap to turn on the sound", "Toque para ativar o som"},
+	{"FFmpeg is not installed on the computer.", "O FFmpeg não está instalado no computador."},
+	{"There is not enough disk space on the computer for a live.", "Não há espaço em disco no computador para uma live."},
+	{"Broadcast from your phone's camera. Everyone on your network can watch, and the recording is saved in your channel.", "Transmita com a câmera do celular. Todo mundo da sua rede pode assistir, e a gravação fica salva no seu canal."},
+	{"One step before the camera", "Um passo antes da câmera"},
+	{"Phones only allow the camera on secure (HTTPS) pages. LocalTube has a secure address too, with a certificate made by your own computer, so Safari shows a warning the first time.", "O celular só libera a câmera em páginas seguras (HTTPS). O LocalTube também tem um endereço seguro, com um certificado feito pelo seu próprio computador, por isso o Safari mostra um aviso na primeira vez."},
+	{"Tap the button below.", "Toque no botão abaixo."},
+	{"On the warning, tap <b>Show Details</b> and then <b>visit this website</b>.", "No aviso, toque em <b>Mostrar Detalhes</b> e depois em <b>visitar este site</b>."},
+	{"Allow the camera and the microphone.", "Permita a câmera e o microfone."},
+	{"Continue on the secure address", "Continuar no endereço seguro"},
+	{"Never see the warning again (optional)", "Não ver mais o aviso (opcional)"},
+	{"Download the certificate", "Baixe o certificado"},
+	{"and tap Allow.", "e toque em Permitir."},
+	{"Open <b>Settings › General › VPN & Device Management</b>, tap the LocalTube profile and install it.", "Abra <b>Ajustes › Geral › VPN e Gerenciamento de Dispositivos</b>, toque no perfil do LocalTube e instale."},
+	{"In <b>Settings › General › About › Certificate Trust Settings</b>, turn LocalTube on.", "Em <b>Ajustes › Geral › Sobre</b>, no fim da lista, abra a opção de confiança de certificados e ative o LocalTube."},
+	{"The certificate was created on your computer and only works for addresses inside a home network.", "O certificado foi criado no seu computador e só vale para endereços de dentro de uma rede de casa."},
+	{"Phones only allow the camera on secure (HTTPS) pages, and LocalTube's HTTPS address is off. Turn on https_addr in the settings.", "O celular só libera a câmera em páginas seguras (HTTPS), e o endereço HTTPS do LocalTube está desligado. Ligue https_addr na configuração."},
+	{"This browser can't broadcast. On the iPhone, use Safari with iOS 15 or newer.", "Este navegador não consegue transmitir. No iPhone, use o Safari com iOS 15 ou mais novo."},
+	{"Your live is still on", "Sua live ainda está no ar"},
+	{"Continue", "Continuar"},
+	{"e.g. Birthday party, Sunday lunch", "ex.: Festa de aniversário, Almoço de domingo"},
+	{"Open the camera", "Abrir a câmera"},
+	{"You only go live after tapping the red button on the next screen.", "A transmissão só começa quando você tocar no botão vermelho da próxima tela."},
+	{"Live ended", "Live encerrada"},
+	{"The recording is being saved in your channel.", "A gravação está sendo salva no seu canal."},
+	{"Nothing was recorded.", "Nada foi gravado."},
+	{"See the video", "Ver o vídeo"},
+	{"New live", "Nova live"},
+	{"No connection. Nothing is lost: it is sent when the Wi-Fi is back.", "Sem conexão. Nada se perde: o envio continua quando o Wi-Fi voltar."},
+	{"Turn the microphone off or on", "Desligar ou ligar o microfone"},
+	{"Switch camera", "Trocar câmera"},
+}
+
+func init() {
+	for _, m := range ptLive {
+		pt[m[0]] = m[1]
+	}
+}

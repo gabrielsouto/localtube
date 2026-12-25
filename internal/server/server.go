@@ -21,6 +21,8 @@ import (
 
 	"github.com/gabrielsouto/localtube/internal/config"
 	"github.com/gabrielsouto/localtube/internal/i18n"
+	"github.com/gabrielsouto/localtube/internal/live"
+	"github.com/gabrielsouto/localtube/internal/localtls"
 	"github.com/gabrielsouto/localtube/internal/media"
 	"github.com/gabrielsouto/localtube/internal/store"
 	"github.com/gabrielsouto/localtube/internal/worker"
@@ -34,6 +36,8 @@ type Server struct {
 	lib     *media.Library
 	worker  *worker.Worker
 	tr      *media.Transcoder
+	lives   *live.Manager
+	ca      *localtls.Authority // nil = no HTTPS address
 	log     *slog.Logger
 
 	web    fs.FS // web/ (templates, static, icons)
@@ -50,8 +54,8 @@ type Server struct {
 }
 
 // New builds the server.
-func New(cfg *config.Config, st *store.Store, storage *media.Storage, lib *media.Library, w *worker.Worker, tr *media.Transcoder, web fs.FS, log *slog.Logger) (*Server, error) {
-	s := &Server{cfg: cfg, store: st, storage: storage, lib: lib, worker: w, tr: tr, web: web, log: log}
+func New(cfg *config.Config, st *store.Store, storage *media.Storage, lib *media.Library, w *worker.Worker, tr *media.Transcoder, lives *live.Manager, ca *localtls.Authority, web fs.FS, log *slog.Logger) (*Server, error) {
+	s := &Server{cfg: cfg, store: st, storage: storage, lib: lib, worker: w, tr: tr, lives: lives, ca: ca, web: web, log: log}
 	if cfg.Language != "" && cfg.Language != "auto" {
 		l, ok := i18n.Get(cfg.Language)
 		if !ok {
@@ -115,6 +119,17 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("POST /shortcut/key", s.handleNewShortcutKey)
 		mux.HandleFunc("/api/shortcut", s.handleShortcut)
 	}
+
+	// Live broadcasts
+	mux.HandleFunc("GET /live", s.handleLivePage)
+	mux.HandleFunc("GET /live/certificate", s.handleCertificate)
+	mux.HandleFunc("GET /live/{slug}/{file}", s.handleLiveFile)
+	mux.HandleFunc("POST /v/{slug}/end", s.handleEndLive)
+	mux.HandleFunc("GET /v/{slug}/comments", s.handleLiveComments)
+	mux.HandleFunc("POST /api/live", s.handleLiveStart)
+	mux.HandleFunc("GET /api/live/{slug}", s.handleLiveStatus)
+	mux.HandleFunc("POST /api/live/{slug}/data", s.handleLiveData)
+	mux.HandleFunc("POST /api/live/{slug}/end", s.handleLiveStop)
 
 	// Channels and accounts
 	mux.HandleFunc("GET /channels", s.handleChannels)
@@ -304,6 +319,10 @@ func (s *Server) mediaURL(rel string) string {
 func (s *Server) thumbURL(it *store.Item) string {
 	if it.ThumbFile == "" {
 		return ""
+	}
+	if it.IsLive() {
+		// a new picture is taken every few seconds
+		return s.mediaURL(it.ThumbFile) + "?v=live" + strconv.FormatInt(time.Now().Unix()/10, 10)
 	}
 	// ?v= makes the browser fetch it again if the video is converted again
 	return s.mediaURL(it.ThumbFile) + "?v=" + strconv.FormatInt(it.Modified.Unix(), 10)

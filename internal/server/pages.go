@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gabrielsouto/localtube/internal/config"
+	"github.com/gabrielsouto/localtube/internal/live"
 	"github.com/gabrielsouto/localtube/internal/store"
 )
 
@@ -185,6 +186,7 @@ type watchPage struct {
 	Src            string
 	W, H           int
 	Quality        string
+	Live           *live.Status // nil = not a live broadcast
 }
 
 // ownerScope is the channel whose trash and queue an account sees (0 = every channel, for administrators).
@@ -239,10 +241,16 @@ func (s *Server) handleWatch(w http.ResponseWriter, r *http.Request) {
 	if p.W <= 0 || p.H <= 0 {
 		p.W, p.H = 16, 9
 	}
+	if it.IsLive() {
+		p.Live = &live.Status{Started: it.DisplayDate()}
+		if sess := s.lives.Get(it.ID); sess != nil {
+			*p.Live = sess.Status()
+		}
+	}
 	if it.IsPending() {
 		s.worker.Wake()
 	}
-	s.renderPage(w, r, http.StatusOK, "watch", layoutData{Title: p.Title, FullWidth: true, Player: it.IsReady(), Page: p})
+	s.renderPage(w, r, http.StatusOK, "watch", layoutData{Title: p.Title, FullWidth: true, Player: it.IsReady() || it.IsLive(), Live: it.IsLive(), Page: p})
 }
 
 // handleFragment returns an updated piece of an item being converted (HTMX polls every 3 s).
@@ -298,6 +306,11 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if it.IsLive() && !s.lives.End(it.ID) {
+		s.setFlash(w, "success", s.lang(r).T("The live ended before anything was recorded."), "")
+		http.Redirect(w, r, s.url("/"), http.StatusSeeOther)
+		return
+	}
 	if err := s.store.Update(it.ID, store.Fields{"deleted": s.store.Now()}); err != nil {
 		s.serverError(w, r, err)
 		return
@@ -328,6 +341,11 @@ func (s *Server) handleDestroy(w http.ResponseWriter, r *http.Request) {
 	if it.Deleted == nil {
 		s.setFlash(w, "error", l.T("Move the video to the trash before deleting it permanently."), "")
 		http.Redirect(w, r, s.url("/v/"+it.Slug), http.StatusSeeOther)
+		return
+	}
+	if it.IsLive() || it.Status == store.StatusEnding {
+		s.setFlash(w, "error", l.T("The recording of the live is still being saved. Try again in a moment."), "")
+		http.Redirect(w, r, s.url("/trash"), http.StatusSeeOther)
 		return
 	}
 	// if it is converting right now, stop FFmpeg before deleting the files
@@ -400,7 +418,7 @@ func (s *Server) handleReprocess(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if it.Status != store.StatusProcessing {
+	if it.OriginalFile != "" && it.Status != store.StatusProcessing {
 		if err := s.store.Requeue(it.ID); err != nil {
 			s.serverError(w, r, err)
 			return

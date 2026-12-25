@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"log/slog"
 	"net"
 	"net/http"
@@ -27,6 +28,8 @@ import (
 	_ "time/tzdata" // time zones inside the binary (Docker, Windows)
 
 	"github.com/gabrielsouto/localtube/internal/config"
+	"github.com/gabrielsouto/localtube/internal/live"
+	"github.com/gabrielsouto/localtube/internal/localtls"
 	"github.com/gabrielsouto/localtube/internal/media"
 	"github.com/gabrielsouto/localtube/internal/server"
 	"github.com/gabrielsouto/localtube/internal/store"
@@ -81,6 +84,7 @@ Usage:
 Common options (every setting can also be a LOCALTUBE_* environment variable or a
 line in localtube.conf; see "localtube config"):
   -addr :8090        listen address
+  -https-addr :8443  second address, with HTTPS (live broadcasts from phones); off = disabled
   -data ./data       database, logs and, by default, videos
   -media <folder>    videos folder (default <data>/media)
   -config <file>     config file
@@ -158,7 +162,23 @@ func serve(args []string) error {
 	if cfg.Dev {
 		webFS = os.DirFS("web")
 	}
-	srv, err := server.New(cfg, a.store, a.storage, a.lib, w, tr, webFS, a.log)
+	lives := &live.Manager{Store: a.store, Storage: a.storage, Transcoder: tr, LogDir: cfg.LogDir(), Log: a.log,
+		Notify: w.Wake, Reserve: cfg.ReserveBytes}
+	var ca *localtls.Authority
+	var lnTLS net.Listener
+	if cfg.HTTPSAddr != "" {
+		// optional: without it everything works, except broadcasting from phones
+		if ca, err = localtls.Load(cfg.TLSDir(), cfg.Name); err == nil {
+			lnTLS, err = net.Listen("tcp", cfg.HTTPSAddr)
+		}
+		if err != nil {
+			a.log.Warn("HTTPS address not available: phones won't be able to broadcast", "addr", cfg.HTTPSAddr, "err", err)
+			ca, lnTLS = nil, nil
+		} else {
+			defer lnTLS.Close()
+		}
+	}
+	srv, err := server.New(cfg, a.store, a.storage, a.lib, w, tr, lives, ca, webFS, a.log)
 	if err != nil {
 		return err
 	}
@@ -177,6 +197,11 @@ func serve(args []string) error {
 		// No ReadTimeout/WriteTimeout: uploads and long videos can take many minutes.
 	}
 
+	if err := lives.Start(); err != nil {
+		return err
+	}
+	defer lives.Close()
+
 	workerDone := make(chan struct{})
 	go func() {
 		w.Run(ctx)
@@ -185,8 +210,20 @@ func serve(args []string) error {
 	srv.StartMaintenance(ctx.Done())
 
 	a.log.Info("LocalTube is running", "url", "http://localhost"+portOf(cfg.Addr)+cfg.BasePath, "data", cfg.DataDir, "media", cfg.MediaDir)
-	errCh := make(chan error, 1)
+	errCh := make(chan error, 2)
 	go func() { errCh <- httpSrv.Serve(ln) }()
+	var tlsSrv *http.Server
+	if lnTLS != nil {
+		// a server of its own: HTTP/2 doesn't work on an http.Server already serving plain HTTP
+		tlsSrv = &http.Server{
+			Handler: httpSrv.Handler, ReadHeaderTimeout: httpSrv.ReadHeaderTimeout, IdleTimeout: httpSrv.IdleTimeout,
+			TLSConfig: ca.Config(srv.PublicHost()),
+			// browsers that don't trust the certificate yet would fill the log with handshake errors
+			ErrorLog: log.New(io.Discard, "", 0),
+		}
+		a.log.Info("HTTPS address (live broadcasts from phones)", "url", "https://localhost"+portOf(cfg.HTTPSAddr)+cfg.BasePath)
+		go func() { errCh <- tlsSrv.ServeTLS(lnTLS, "", "") }()
+	}
 
 	select {
 	case err := <-errCh:
@@ -196,6 +233,9 @@ func serve(args []string) error {
 	a.log.Info("shutting down...")
 	shutCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	if tlsSrv != nil {
+		tlsSrv.Shutdown(shutCtx)
+	}
 	httpSrv.Shutdown(shutCtx)
 	<-workerDone
 	return nil

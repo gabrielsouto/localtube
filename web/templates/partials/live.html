@@ -1,0 +1,28 @@
+{{/* Player of a live broadcast (see static/js/live.js). Takes dict Item, Live. */}}
+{{define "live_player"}}{{$it := .Item}}
+<div id="live" class="absolute inset-0"
+     data-status-url="{{url "/api/live/" $it.Slug}}"
+     data-src="{{url "/live/" $it.Slug "/index.m3u8"}}">
+    <video id="live-video" playsinline controls
+           data-viewed-url="{{url "/api/v/" $it.Slug "/viewed"}}"
+           data-icon-url="{{asset "vendor/plyr/plyr.svg"}}"></video>
+    <div class="pointer-events-none absolute left-3 top-3 z-10 flex items-center gap-2 text-white">
+        <span class="inline-flex h-7 items-center gap-1.5 rounded-md bg-red-600 px-2 text-xs font-semibold tracking-wide">
+            <span class="size-2 animate-pulse rounded-full bg-white"></span> {{t "LIVE"}}
+        </span>
+        <span class="inline-flex h-7 items-center gap-1.5 rounded-md bg-black/60 px-2 text-xs font-medium" title="{{t "Watching now"}}">
+            {{icon "eye" "size-4"}} <span data-live-viewers>{{.Live.Viewers}}</span>
+        </span>
+    </div>
+    <div data-live-starting class="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black text-white">
+        {{icon "loader-circle" "size-10 animate-spin"}}
+        <p class="text-lg font-medium">{{t "The live is starting…"}}</p>
+    </div>
+    <p data-live-waiting class="absolute inset-x-0 top-14 z-10 mx-auto hidden w-fit items-center gap-2 rounded-full bg-black/75 px-4 py-2 text-sm text-white">
+        {{icon "wifi-off" "size-4"}} {{t "Waiting for the phone to reconnect…"}}
+    </p>
+    <button type="button" data-live-unmute class="absolute bottom-16 left-3 z-10 hidden h-9 items-center gap-2 rounded-full bg-white px-4 text-sm font-medium text-black shadow">
+        {{t "Tap to turn on the sound"}}
+    </button>
+</div>
+{{end}}

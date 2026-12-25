@@ -1,0 +1,124 @@
+{{/* Broadcast from the phone's camera (see static/js/live.js). */}}
+{{define "content"}}{{with .Page}}
+<div x-data="broadcaster({{json .Config}})">
+<div class="mx-auto max-w-lg px-4 py-6 sm:py-10">
+    <h1 class="text-2xl font-bold">{{t "Go live"}}</h1>
+    <p class="mt-1 text-muted">{{t "Broadcast from your phone's camera. Everyone on your network can watch, and the recording is saved in your channel."}}</p>
+
+    <!-- The camera needs HTTPS -->
+    <template x-if="!secure">
+        <div class="mt-6">
+            {{- if .SecureURL}}
+                <div class="rounded-2xl bg-surface p-5">
+                    <h2 class="flex items-center gap-2 font-semibold">{{icon "lock" "size-5"}} {{t "One step before the camera"}}</h2>
+                    <p class="mt-2 text-sm text-muted">{{t "Phones only allow the camera on secure (HTTPS) pages. LocalTube has a secure address too, with a certificate made by your own computer, so Safari shows a warning the first time."}}</p>
+                    <ol class="mt-3 list-decimal space-y-1.5 pl-5 text-sm">
+                        <li>{{t "Tap the button below."}}</li>
+                        <li>{{th "On the warning, tap <b>Show Details</b> and then <b>visit this website</b>."}}</li>
+                        <li>{{t "Allow the camera and the microphone."}}</li>
+                    </ol>
+                    <a href="{{.SecureURL}}" class="btn btn-brand mt-5 h-11 w-full text-[15px]">{{t "Continue on the secure address"}}</a>
+                </div>
+                <details class="mt-4 rounded-2xl border border-line p-5 text-sm">
+                    <summary class="cursor-pointer font-medium">{{t "Never see the warning again (optional)"}}</summary>
+                    <ol class="mt-3 list-decimal space-y-1.5 pl-5">
+                        <li><a class="font-medium text-sky-600 hover:underline dark:text-sky-400" href="{{url "/live/certificate"}}">{{t "Download the certificate"}}</a> {{t "and tap Allow."}}</li>
+                        <li>{{th "Open <b>Settings › General › VPN & Device Management</b>, tap the LocalTube profile and install it."}}</li>
+                        <li>{{th "In <b>Settings › General › About › Certificate Trust Settings</b>, turn LocalTube on."}}</li>
+                    </ol>
+                    <p class="mt-3 text-muted">{{t "The certificate was created on your computer and only works for addresses inside a home network."}}</p>
+                </details>
+            {{- else}}
+                <p class="flex items-start gap-2 rounded-xl bg-red-500/10 p-4 text-sm">{{icon "circle-alert" "size-5 shrink-0 text-red-500"}} {{t "Phones only allow the camera on secure (HTTPS) pages, and LocalTube's HTTPS address is off. Turn on https_addr in the settings."}}</p>
+            {{- end}}
+        </div>
+    </template>
+
+    <template x-if="secure && !supported">
+        <p class="mt-6 flex items-start gap-2 rounded-xl bg-red-500/10 p-4 text-sm">{{icon "circle-alert" "size-5 shrink-0 text-red-500"}} {{t "This browser can't broadcast. On the iPhone, use Safari with iOS 15 or newer."}}</p>
+    </template>
+
+    <template x-if="secure && supported">
+        <div class="mt-6">
+            <!-- A broadcast interrupted by reloading the page -->
+            <div x-show="active && state === 'idle'" class="mb-6 rounded-2xl bg-surface p-5">
+                <p class="font-semibold">{{t "Your live is still on"}}</p>
+                <p class="mt-1 break-words text-sm text-muted" x-text="active && active.title"></p>
+                <div class="mt-4 flex gap-2">
+                    <button type="button" class="btn btn-brand flex-1" x-on:click="resume()">{{t "Continue"}}</button>
+                    <button type="button" class="btn flex-1 bg-surface-2" x-on:click="end()">{{t "End live"}}</button>
+                </div>
+            </div>
+
+            <form x-show="!active && state === 'idle'" x-on:submit.prevent="preview()" class="flex flex-col gap-4">
+                <label class="flex flex-col gap-1.5 text-sm font-medium">
+                    {{t "Title"}}
+                    <input class="input" type="text" maxlength="255" x-model="title" placeholder="{{t "e.g. Birthday party, Sunday lunch"}}" enterkeyhint="go">
+                </label>
+                <button class="btn btn-brand h-11 text-[15px]" x-bind:disabled="opening">{{icon "camera" "size-5"}} {{t "Open the camera"}}</button>
+                <p class="text-xs text-muted">{{t "You only go live after tapping the red button on the next screen."}}</p>
+            </form>
+
+            <div x-cloak x-show="state === 'ended'" class="rounded-2xl bg-surface p-6 text-center">
+                <span class="mx-auto flex size-14 items-center justify-center rounded-full bg-green-600 text-white">{{icon "check" "size-7"}}</span>
+                <p class="mt-4 text-lg font-semibold">{{t "Live ended"}}</p>
+                <p class="mt-1 text-sm text-muted" x-text="recorded ? {{json (t "The recording is being saved in your channel.")}} : {{json (t "Nothing was recorded.")}}"></p>
+                <div class="mt-5 flex justify-center gap-2">
+                    <a x-show="recorded" class="btn btn-primary" x-bind:href="watchLink()">{{t "See the video"}}</a>
+                    <a class="btn bg-surface-2" href="{{url "/live"}}">{{t "New live"}}</a>
+                </div>
+            </div>
+
+            <p x-cloak x-show="error" class="mt-4 flex items-start gap-2 rounded-xl bg-red-500/10 p-4 text-sm" role="alert">
+                {{icon "circle-alert" "size-5 shrink-0 text-red-500"}} <span x-text="error"></span>
+            </p>
+        </div>
+    </template>
+</div>
+
+<!-- Camera, over the whole screen -->
+<div x-cloak x-show="state === 'preview' || state === 'live' || state === 'ending'" class="fixed inset-0 z-[60] bg-black text-white" data-camera>
+    <video x-ref="camera" autoplay playsinline muted class="absolute inset-0 size-full object-contain" x-bind:class="facing === 'user' && '-scale-x-100'"></video>
+
+    <div class="absolute inset-x-0 top-0 bg-linear-to-b from-black/60 to-transparent pt-safe">
+        <div class="flex items-center gap-2 p-3">
+            <button x-show="state === 'preview'" type="button" class="flex size-11 items-center justify-center rounded-full bg-black/45" x-on:click="close()" aria-label="{{t "Close"}}">{{icon "x" "size-6"}}</button>
+            <span x-show="state !== 'preview'" class="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-red-600 px-2.5 text-sm font-semibold tabular-nums">
+                <span class="size-2 animate-pulse rounded-full bg-white"></span> {{t "LIVE"}} <span class="font-medium" x-text="clock"></span>
+            </span>
+            <span x-show="state !== 'preview'" class="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-black/45 px-2.5 text-sm font-medium" title="{{t "Watching now"}}">
+                {{icon "eye" "size-4"}} <span x-text="viewers"></span>
+            </span>
+            <span class="ml-auto truncate text-sm font-medium" x-text="title"></span>
+        </div>
+        <p x-show="state !== 'preview' && offline" class="mx-auto mb-3 flex w-fit items-center gap-2 rounded-full bg-amber-500 px-4 py-1.5 text-sm font-medium text-black">
+            {{icon "wifi-off" "size-4"}} {{t "No connection. Nothing is lost: it is sent when the Wi-Fi is back."}}
+        </p>
+        <p x-show="error" class="mx-3 mb-3 rounded-xl bg-red-600 px-4 py-2 text-sm" x-text="error" role="alert"></p>
+    </div>
+
+    <div class="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/70 to-transparent pb-safe">
+        <div x-show="state === 'live'" class="flex max-w-md flex-col gap-1.5 px-3 pb-2" x-html="comments"></div>
+        <div class="grid grid-cols-3 items-center px-6 pb-6 pt-3">
+            <button type="button" class="mx-auto flex size-13 items-center justify-center rounded-full bg-black/45 disabled:opacity-40" x-on:click="toggleMic()"
+                    x-bind:class="muted && 'bg-white! text-black'" x-bind:aria-pressed="muted" aria-label="{{t "Turn the microphone off or on"}}">
+                <span x-show="!muted">{{icon "mic" "size-6"}}</span><span x-show="muted">{{icon "mic-off" "size-6"}}</span>
+            </button>
+            <div class="mx-auto flex flex-col items-center">
+                <button x-show="state === 'preview'" type="button" x-on:click="start()" x-bind:disabled="opening" aria-label="{{t "Go live"}}"
+                        class="flex size-20 items-center justify-center rounded-full border-4 border-white disabled:opacity-50">
+                    <span class="size-15 rounded-full bg-red-600"></span>
+                </button>
+                <button x-show="state === 'live'" type="button" x-on:click="end({{json (t "End the live?")}})" aria-label="{{t "End live"}}"
+                        class="flex size-20 items-center justify-center rounded-full border-4 border-white">
+                    <span class="size-8 rounded-lg bg-red-600"></span>
+                </button>
+                <span x-show="state === 'ending'" class="flex size-20 items-center justify-center">{{icon "loader-circle" "size-10 animate-spin"}}</span>
+            </div>
+            <button type="button" class="mx-auto flex size-13 items-center justify-center rounded-full bg-black/45 disabled:opacity-40" x-on:click="flip()"
+                    x-bind:disabled="opening || state === 'ending'" aria-label="{{t "Switch camera"}}">{{icon "switch-camera" "size-6"}}</button>
+        </div>
+    </div>
+</div>
+</div>
+{{end}}{{end}}

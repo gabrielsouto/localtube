@@ -17,6 +17,8 @@ const (
 	StatusProcessing = "processing"
 	StatusReady      = "ready"
 	StatusFailed     = "failed"
+	StatusLive       = "live"   // being broadcast now
+	StatusEnding     = "ending" // the broadcast ended; its recording is being put together
 )
 
 // ErrNotFound means the item does not exist.
@@ -58,8 +60,11 @@ func (it *Item) IsReady() bool { return it.Status == StatusReady && it.WebFile !
 
 // IsPending tells whether the item is queued or converting.
 func (it *Item) IsPending() bool {
-	return it.Status == StatusQueued || it.Status == StatusProcessing
+	return it.Status == StatusQueued || it.Status == StatusProcessing || it.Status == StatusEnding
 }
+
+// IsLive tells whether the item is a live broadcast happening now.
+func (it *Item) IsLive() bool { return it.Status == StatusLive }
 
 // IsFailed tells whether the conversion failed.
 func (it *Item) IsFailed() bool { return it.Status == StatusFailed }
@@ -159,7 +164,8 @@ func (s *Store) queryItem(query string, args ...any) (*Item, error) {
 	return it, err
 }
 
-const orderLatest = ` ORDER BY COALESCE(captured_at, created) DESC, id DESC`
+// orderLatest puts live broadcasts first, then the newest.
+const orderLatest = ` ORDER BY status = 'live' DESC, COALESCE(captured_at, created) DESC, id DESC`
 
 // ListFilter holds the home page filters.
 type ListFilter struct {
@@ -246,10 +252,15 @@ func escapeLike(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
 
-// Next are the ready videos for the "Up next" list.
+// Lives lists the broadcasts that are on (or whose recording is not saved yet), oldest first.
+func (s *Store) Lives() ([]*Item, error) {
+	return s.queryItems(`SELECT ` + itemColumns + ` FROM media_items WHERE status IN ('live', 'ending') ORDER BY id`)
+}
+
+// Next are the ready videos (and live broadcasts) for the "Up next" list.
 func (s *Store) Next(excludeID int64, limit int) ([]*Item, error) {
 	return s.queryItems(`SELECT `+itemColumns+` FROM media_items
-		WHERE deleted IS NULL AND status = 'ready' AND id != ?`+orderLatest+` LIMIT ?`, excludeID, limit)
+		WHERE deleted IS NULL AND status IN ('ready', 'live') AND id != ?`+orderLatest+` LIMIT ?`, excludeID, limit)
 }
 
 // ownerFilter limits a query to one channel's videos (userID 0 = every channel).
@@ -372,7 +383,7 @@ var updatable = map[string]bool{
 	"title": true, "description": true, "status": true, "progress": true, "error": true,
 	"original_codec": true, "is_hdr": true, "width": true, "height": true, "fps": true,
 	"duration": true, "captured_at": true, "web_file": true, "web_size": true, "thumb_file": true,
-	"encoder": true, "deleted": true, "views": true,
+	"encoder": true, "original_name": true, "original_file": true, "original_size": true, "deleted": true, "views": true,
 }
 
 // Update changes only the given columns (so a title edited during conversion is not overwritten).

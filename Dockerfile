@@ -21,7 +21,7 @@ USER localtube
 ENV LOCALTUBE_ADDR=:8090 \
     LOCALTUBE_DATA=/data
 VOLUME /data
-EXPOSE 8090
+EXPOSE 8090 8443
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
     CMD wget -q -O /dev/null http://127.0.0.1:8090/manifest.webmanifest || exit 1
 ENTRYPOINT ["localtube"]

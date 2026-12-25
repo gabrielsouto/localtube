@@ -12,6 +12,7 @@ const copies = [
     [nm('alpinejs', 'dist', 'cdn.min.js'), out('static', 'vendor', 'alpine', 'alpine.min.js')],
     [nm('htmx.org', 'dist', 'htmx.min.js'), out('static', 'vendor', 'htmx', 'htmx.min.js')],
     [nm('tus-js-client', 'dist', 'tus.min.js'), out('static', 'vendor', 'tus', 'tus.min.js')],
+    [nm('hls.js', 'dist', 'hls.light.min.js'), out('static', 'vendor', 'hls', 'hls.light.min.js')],
     [nm('plyr', 'dist', 'plyr.min.js'), out('static', 'vendor', 'plyr', 'plyr.min.js')],
     [nm('plyr', 'dist', 'plyr.css'), out('static', 'vendor', 'plyr', 'plyr.css')],
     [nm('plyr', 'dist', 'plyr.svg'), out('static', 'vendor', 'plyr', 'plyr.svg')],
@@ -28,7 +29,7 @@ const icons = [
     'arrow-left', 'loader-circle', 'ellipsis-vertical', 'image', 'monitor-play', 'cloud-upload',
     'list-video', 'eye', 'calendar', 'chevron-down', 'chevron-up', 'trash', 'info', 'wifi-off', 'smartphone',
     'users', 'square-play', 'shield-user', 'circle-user-round', 'log-out', 'settings', 'key-round', 'user-plus',
-    'camera', 'image-plus', 'thumbs-up',
+    'camera', 'image-plus', 'thumbs-up', 'radio', 'mic', 'mic-off', 'switch-camera', 'circle-stop', 'lock', 'plus',
 ];
 mkdirSync(out('icons'), { recursive: true });
 for (const name of icons) {

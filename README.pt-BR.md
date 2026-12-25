@@ -32,6 +32,8 @@ HDR e Dolby Vision do iPhone.
 - **Interface no estilo do YouTube**: grade com filtros por ano e HDR, busca, página do vídeo com "A
   seguir", "Gostei" (um por conta, sem "Não gostei"), comentários (que também podem ser curtidos), continua de onde parou, tema claro e escuro, layout
   de celular, instalável como app.
+- **Lives** com a câmera do celular, direto do Safari, sem app: todo mundo da rede assiste com uns 4
+  segundos de atraso e comenta. Quando a live termina, vira vídeo no mesmo link.
 - **Assista o original** em qualidade máxima em aparelhos que tocam HEVC (iPhone, Mac), ou baixe.
 - **Lixeira**: vídeos excluídos podem ser restaurados; só "Apagar de vez" remove os arquivos.
 - **Inglês e português**, escolhido pelo navegador ou fixo na configuração.
@@ -90,6 +92,7 @@ O arquivo é o `localtube.conf` na pasta atual ou na pasta de dados (ou `-config
 | Opção | Variável | Padrão | Para quê |
 |---|---|---|---|
 | `addr` | `LOCALTUBE_ADDR` | `:8090` | Endereço e porta do servidor. |
+| `https_addr` | `LOCALTUBE_HTTPS_ADDR` | `:8443` | Segundo endereço, com HTTPS, necessário para fazer live pelo celular (`off` = desligado). |
 | `data` | `LOCALTUBE_DATA` | `data` | Pasta do banco, dos logs e, por padrão, dos vídeos. |
 | `media` | `LOCALTUBE_MEDIA` | | Pasta dos vídeos (ex.: outro disco). |
 | `lang` | `LOCALTUBE_LANG` | `auto` | Idioma: `auto` (do navegador), `en` ou `pt-BR`. |
@@ -149,6 +152,26 @@ e, opcionalmente, `X-Filename`.
 A chave é de um canal: cada pessoa vê a sua na página do Atalho e pode trocá-la ali (**Nova chave**).
 Atalhos montados antes dos canais continuam funcionando com a chave antiga; os vídeos deles vão para o
 canal do primeiro administrador.
+
+## Lives
+
+No celular, toque em **+** e em **Transmitir ao vivo**, dê um título, abra a câmera e toque no botão
+vermelho. A live aparece em primeiro lugar no início, com o selo AO VIVO. Dá para trocar de câmera,
+desligar o microfone, girar o celular e ler os comentários por cima da imagem. Ao encerrar, a gravação
+entra no seu canal, com o mesmo link, os "Gostei" e os comentários.
+
+- **HTTPS.** O celular só libera a câmera em páginas seguras, então o LocalTube também responde em
+  `https://<computador>:8443` (`https_addr`), com um certificado feito pelo seu próprio computador. O
+  Safari mostra um aviso na primeira vez (**Mostrar Detalhes › visitar este site**); a página da live
+  também explica como instalar o certificado, para o aviso não aparecer mais. A autoridade local fica em
+  `data/tls/` e só vale para endereços de rede de casa. Libere a porta 8443 no firewall do computador.
+- **Deixe o Safari na tela.** O iPhone para a câmera quando o Safari vai para segundo plano ou a tela
+  bloqueia (o LocalTube mantém a tela acesa). Ao voltar, a live continua; depois de 2 minutos sem
+  notícia do celular ela termina sozinha e a gravação é salva.
+- **Queda de Wi-Fi** não perde nada enquanto a página está aberta: o celular continua gravando e manda o
+  que falta quando a conexão volta.
+- **Codificação** no Intel Quick Sync (até 1080p) ou no processador (720p). A gravação salva mantém a
+  qualidade enviada pelo celular.
 
 ## Comandos
 

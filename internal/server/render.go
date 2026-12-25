@@ -160,6 +160,7 @@ func (s *Server) navItems(u *store.User) []navItem {
 		{"channels", "Channels", "Channels", "users", "/channels"},
 		{"mychannel", "Your channel", "You", "square-play", "/c/"},
 		{"upload", "Upload videos", "Upload", "upload", "/upload"},
+		{"live", "Go live", "Live", "radio", "/live"},
 		{"shortcut", "iPhone Shortcut", "Shortcut", "smartphone", "/shortcut"},
 		{"trash", "Trash", "Trash", "trash-2", "/trash"},
 		{"accounts", "Accounts", "Accounts", "shield-user", "/accounts"},
@@ -195,6 +196,8 @@ func statusText(l *i18n.Lang, it *store.Item) string {
 		return l.T("Waiting to convert")
 	case store.StatusProcessing:
 		return l.T("Converting… %d%%", int(it.Progress))
+	case store.StatusEnding:
+		return l.T("Saving the live…")
 	case store.StatusFailed:
 		return l.T("Conversion failed")
 	}
@@ -304,6 +307,7 @@ type layoutData struct {
 	LanURLs   []string
 	Shortcut  bool        // iOS Shortcut enabled
 	Player    bool        // load Plyr
+	Live      bool        // load the HLS player
 	User      *store.User // signed-in account (nil = visitor)
 	CanSignUp bool        // visitors may create a channel
 	Page      any

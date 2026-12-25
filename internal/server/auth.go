@@ -91,7 +91,9 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u *store.U
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookie, Value: token, Path: s.cfg.BasePath, Expires: expires,
-		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil,
+		HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		// Not Secure: the HTTP and HTTPS addresses share cookies (they differ only in the port), and
+		// a Secure cookie would sign the person out of the HTTP one.
 	})
 	return nil
 }

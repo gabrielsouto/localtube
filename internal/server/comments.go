@@ -30,11 +30,12 @@ type commentsSection struct {
 	Comments []commentView
 	Error    string
 	Draft    string
+	Live     bool // on a live broadcast, new comments appear by themselves
 }
 
 func (s *Server) commentsSection(r *http.Request, it *store.Item) (commentsSection, error) {
 	me := currentUser(r)
-	sec := commentsSection{Slug: it.Slug, Me: me}
+	sec := commentsSection{Slug: it.Slug, Me: me, Live: it.IsLive()}
 	var uid int64
 	if me != nil {
 		uid = me.ID

@@ -35,7 +35,13 @@
     {{- if eq .Section "upload"}}
     <script defer src="{{asset "vendor/tus/tus.min.js"}}"></script>
     {{- end}}
+    {{- if .Live}}
+    <script defer src="{{asset "vendor/hls/hls.light.min.js"}}"></script>
+    {{- end}}
     <script defer src="{{asset "js/app.js"}}"></script>
+    {{- if or .Live (eq .Section "live")}}
+    <script defer src="{{asset "js/live.js"}}"></script>
+    {{- end}}
     {{- if .Player}}
     <script defer src="{{asset "vendor/plyr/plyr.min.js"}}"></script>
     {{- end}}
@@ -148,7 +154,16 @@
 </main>
 
 <!-- Bottom bar (phone) -->
-<nav class="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-header backdrop-blur pb-safe sm:hidden">
+<nav class="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-header backdrop-blur pb-safe sm:hidden" x-data="{ create: false }">
+    <div x-cloak x-show="create" x-transition.opacity.duration.150ms x-on:click.outside="create = false" x-on:keydown.escape.window="create = false"
+         class="absolute bottom-full left-1/2 mb-3 w-64 -translate-x-1/2 overflow-hidden rounded-2xl border border-line bg-bg py-1.5 shadow-xl">
+        <a href="{{url "/upload"}}" class="flex items-center gap-4 px-4 py-3 active:bg-surface">
+            <span class="flex size-9 items-center justify-center rounded-full bg-surface">{{icon "upload" "size-5"}}</span> {{t "Upload videos"}}
+        </a>
+        <a href="{{url "/live"}}" class="flex items-center gap-4 px-4 py-3 active:bg-surface">
+            <span class="flex size-9 items-center justify-center rounded-full bg-surface">{{icon "radio" "size-5"}}</span> {{t "Go live"}}
+        </a>
+    </div>
     <div class="grid h-14 grid-cols-4">
         <a href="{{url "/"}}" class="flex flex-col items-center justify-center gap-0.5 text-[10px] {{if eq .Section "home"}}font-semibold{{else}}text-fg/80{{end}}">
             {{icon "house" "size-6"}} {{t "Home"}}
@@ -156,11 +171,11 @@
         <a href="{{url "/channels"}}" class="flex flex-col items-center justify-center gap-0.5 text-[10px] {{if eq .Section "channels"}}font-semibold{{else}}text-fg/80{{end}}">
             {{icon "users" "size-6"}} {{t "Channels"}}
         </a>
-        <a href="{{url "/upload"}}" class="flex items-center justify-center" aria-label="{{t "Upload videos"}}">
+        <button type="button" class="flex items-center justify-center" x-on:click.stop="create = !create" x-bind:aria-expanded="create" aria-label="{{t "Create"}}">
             <span class="flex size-10 items-center justify-center rounded-full bg-linear-to-br from-brand to-brand-2 text-white shadow">
-                {{icon "upload" "size-5"}}
+                {{icon "plus" "size-6"}}
             </span>
-        </a>
+        </button>
         {{- with .User}}
             <a href="{{url "/c/" .Handle}}" class="flex flex-col items-center justify-center gap-0.5 text-[10px] {{if eq $.Section "mychannel"}}font-semibold{{else}}text-fg/80{{end}}">
                 {{template "avatar" (dict "User" . "Class" "size-6 text-[11px]")}} {{t "You"}}
@@ -209,6 +224,7 @@
         <hr class="border-line">
         <nav class="py-1 text-sm">
             <a href="{{url "/settings"}}" class="flex items-center gap-4 px-4 py-2.5 hover:bg-surface">{{icon "settings" "size-5"}} {{t "Customize channel"}}</a>
+            <a href="{{url "/live"}}" class="flex items-center gap-4 px-4 py-2.5 hover:bg-surface">{{icon "radio" "size-5"}} {{t "Go live"}}</a>
             {{- if .Shortcut}}
             <a href="{{url "/shortcut"}}" class="flex items-center gap-4 px-4 py-2.5 hover:bg-surface">{{icon "smartphone" "size-5"}} {{t "iPhone Shortcut"}}</a>
             {{- end}}

@@ -5,7 +5,7 @@
 
 {{/* Card of a video grid. Takes dict Item, Solo (inside a channel page: the channel is not shown). */}}
 {{define "video_card"}}{{$solo := .Solo}}{{with .Item}}{{$ch := channel .}}
-{{- if .IsPending}}<div hx-get="{{url "/part/" (cond $solo "card-solo" "card") "/" .Slug}}" hx-trigger="every 3s" hx-swap="outerHTML">{{end}}
+{{- if or .IsPending .IsLive}}<div hx-get="{{url "/part/" (cond $solo "card-solo" "card") "/" .Slug}}" hx-trigger="every {{if .IsLive}}15s{{else}}3s{{end}}" hx-swap="outerHTML">{{end}}
 <div class="group">
     <a href="{{url "/v/" .Slug}}" class="block" tabindex="-1" aria-hidden="true">
         {{template "video_thumb" (dict "Item" . "Class" "sm:rounded-xl")}}
@@ -20,7 +20,9 @@
                 <a href="{{url "/c/" $ch.Handle}}" class="mt-1 block truncate text-[13px] leading-5 text-muted hover:text-fg">{{$ch.Name}}</a>
             {{- end}}
             <p class="{{if and $ch (not $solo)}}{{else}}mt-1 {{end}}text-[13px] leading-5 text-muted">
-                {{- if .IsReady}}
+                {{- if .IsLive}}
+                    {{t "Live now"}} · {{ago .DisplayDate}}
+                {{- else if .IsReady}}
                     {{views .Views}} · {{ago .DisplayDate}}
                 {{- else}}
                     {{t "Uploaded %s" (ago .Created)}}
@@ -29,7 +31,7 @@
         </div>
     </div>
 </div>
-{{- if .IsPending}}</div>{{end}}
+{{- if or .IsPending .IsLive}}</div>{{end}}
 {{end}}{{end}}
 
 {{/* Round channel picture, or its initial on a colored circle. Takes dict User, Class. */}}
@@ -54,7 +56,7 @@
             </p>
         {{- end}}
         <p class="{{if not (channel .)}}mt-1 {{end}}text-xs text-muted">
-            {{views .Views}} · {{ago .DisplayDate}}
+            {{if .IsLive}}{{t "Live now"}}{{else}}{{views .Views}}{{end}} · {{ago .DisplayDate}}
         </p>
         {{- if and $large .Description}}
             <p class="mt-2 line-clamp-2 hidden text-xs text-muted sm:block">{{.Description}}</p>
@@ -78,12 +80,15 @@
         {{- end}}
     {{- else}}
         <div class="flex size-full items-center justify-center text-muted">
-            {{if .IsFailed}}{{icon "circle-alert" "size-10 opacity-60"}}{{else}}{{icon "film" "size-10 opacity-60"}}{{end}}
+            {{if .IsFailed}}{{icon "circle-alert" "size-10 opacity-60"}}{{else if .IsLive}}{{icon "radio" "size-10 opacity-60"}}{{else}}{{icon "film" "size-10 opacity-60"}}{{end}}
         </div>
     {{- end}}
 
     {{- if .IsHDR}}
         <span class="badge absolute left-1.5 top-1.5 bg-black/75 text-white">HDR</span>
+    {{- end}}
+    {{- if .IsLive}}
+        <span class="badge absolute bottom-1.5 right-1.5 gap-1 bg-red-600 text-white">{{icon "radio" "size-3"}} {{t "LIVE"}}</span>
     {{- end}}
     {{- if and .IsReady (gt .Duration 0.0)}}
         <span class="badge absolute bottom-1.5 right-1.5 bg-black/80 text-white text-xs">{{.DurationText}}</span>
@@ -124,7 +129,7 @@
         <div class="h-1.5 w-64 max-w-full overflow-hidden rounded-full bg-white/20">
             <div id="pp-{{.Slug}}" class="h-full rounded-full bg-brand transition-all duration-700" data-progress-bar style="width: {{.Progress}}%"></div>
         </div>
-        <p class="text-sm text-white/70">{{t "The original video is saved. This page refreshes by itself when it's done."}}</p>
+        <p class="text-sm text-white/70">{{if .OriginalFile}}{{t "The original video is saved. This page refreshes by itself when it's done."}}{{else}}{{t "The live has ended. Its recording will be here in a moment."}}{{end}}</p>
     {{- end}}
 </div>
 {{end}}

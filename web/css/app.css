@@ -5,6 +5,7 @@
 @import "tailwindcss" source(none);
 @source "../templates";
 @source "../static/js/app.js";
+@source "../static/js/live.js";
 
 @custom-variant dark (&:where(.dark, .dark *));
 

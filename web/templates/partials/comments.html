@@ -3,7 +3,7 @@
 {{define "comments"}}
 <section id="comments" class="mt-6">
     <h2 class="text-lg font-semibold">
-        {{- if eq .Count 1}}{{t "1 comment"}}{{else}}{{t "%d comments" .Count}}{{end -}}
+        <span id="comments-count">{{template "comments_count" .}}</span>
     </h2>
 
     {{- with .Me}}
@@ -33,7 +33,28 @@
         </a>
     {{- end}}
 
-    <div class="mt-6 flex flex-col gap-5">
+    <div class="mt-6 flex flex-col gap-5"{{if .Live}} hx-get="{{url "/v/" .Slug "/comments"}}" hx-trigger="every 4s" hx-swap="innerHTML"{{end}}>
+        {{- template "comment_list" .}}
+    </div>
+</section>
+{{end}}
+
+{{define "comments_count"}}{{if eq .Count 1}}{{t "1 comment"}}{{else}}{{t "%d comments" .Count}}{{end}}{{end}}
+
+{{/* New comments during a live broadcast: the list, and the count outside it. */}}
+{{define "comments_update"}}
+{{- template "comment_list" .}}
+<span id="comments-count" hx-swap-oob="true">{{template "comments_count" .}}</span>
+{{end}}
+
+{{/* Newest comments over the camera, for whoever is broadcasting. */}}
+{{define "comments_overlay"}}
+{{- range .Comments}}
+<p class="w-fit max-w-full break-words rounded-2xl bg-black/45 px-3 py-1.5 text-sm line-clamp-3"><b class="font-semibold">{{.Author.Name}}</b> {{.Body}}</p>
+{{- end}}
+{{end}}
+
+{{define "comment_list"}}
         {{- range .Comments}}
             <article class="flex gap-3" id="comment-{{.ID}}">
                 <a href="{{url "/c/" .Author.Handle}}" class="shrink-0">{{template "avatar" (dict "User" .Author "Class" "size-10 text-base")}}</a>
@@ -58,8 +79,6 @@
                 </div>
             </article>
         {{- end}}
-    </div>
-</section>
 {{end}}
 
 {{/* Like button of a comment (only like, no dislike). Takes commentView. */}}

@@ -24,11 +24,12 @@ import (
 
 // Config holds all settings.
 type Config struct {
-	Name     string // site name shown in the header
-	Addr     string // listen address, e.g. ":8090"
-	BasePath string // URL prefix behind a reverse proxy, e.g. "/localtube/" (default "/")
-	DataDir  string // database, logs, cache and, by default, media
-	MediaDir string // originals/, web/, thumbs/, .incoming/
+	Name      string // site name shown in the header
+	Addr      string // listen address, e.g. ":8090"
+	HTTPSAddr string // second address with HTTPS, needed to broadcast from phones ("" = off)
+	BasePath  string // URL prefix behind a reverse proxy, e.g. "/localtube/" (default "/")
+	DataDir   string // database, logs, cache and, by default, media
+	MediaDir  string // originals/, web/, thumbs/, .incoming/
 
 	FFmpeg       string
 	FFprobe      string
@@ -130,6 +131,13 @@ func size(dst func(*Config) *int64, unit int64) func(*Config, string) error {
 
 var options = []option{
 	{"addr", ":8090", "listen address (host:port)", true, str(func(c *Config) *string { return &c.Addr })},
+	{"https_addr", ":8443", "second address, with HTTPS: phones only allow the camera (live broadcasts) on secure pages (off = disabled)", true, func(c *Config, v string) error {
+		if v = strings.TrimSpace(v); strings.EqualFold(v, "off") {
+			v = ""
+		}
+		c.HTTPSAddr = v
+		return nil
+	}},
 	{"data", "data", "data folder: database, logs, cache and, by default, videos", true, str(func(c *Config) *string { return &c.DataDir })},
 	{"media", "", "videos folder (default <data>/media)", true, str(func(c *Config) *string { return &c.MediaDir })},
 	{"base_path", "/", "URL prefix when served behind a reverse proxy, e.g. /localtube/", true, str(func(c *Config) *string { return &c.BasePath })},
@@ -358,6 +366,9 @@ func (c *Config) DBPath() string { return filepath.Join(c.DataDir, "localtube.db
 
 // CacheDir holds generated files (e.g. color LUTs).
 func (c *Config) CacheDir() string { return filepath.Join(c.DataDir, "cache") }
+
+// TLSDir holds the local certificate authority of the HTTPS address.
+func (c *Config) TLSDir() string { return filepath.Join(c.DataDir, "tls") }
 
 // LogDir holds the log and the FFmpeg logs of failed conversions.
 func (c *Config) LogDir() string { return filepath.Join(c.DataDir, "logs") }
