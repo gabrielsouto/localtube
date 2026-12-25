@@ -228,6 +228,9 @@ func serve(args []string) error {
 		}
 		a.log.Info("HTTPS address (live broadcasts from phones)", "url", "https://localhost"+portOf(cfg.HTTPSAddr)+cfg.BasePath)
 		go func() { errCh <- tlsSrv.ServeTLS(lnTLS, "", "") }()
+		if cfg.HTTPRedirect {
+			go srv.RedirectToHTTPS(ctx)
+		}
 	}
 
 	select {

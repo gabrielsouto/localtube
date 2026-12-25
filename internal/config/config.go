@@ -25,13 +25,14 @@ import (
 
 // Config holds all settings.
 type Config struct {
-	Name      string // site name shown in the header
-	Addr      string // listen address, e.g. ":8090"
-	HTTPSAddr string // second address with HTTPS, needed to broadcast from phones ("" = off)
-	BasePath  string // URL prefix behind a reverse proxy, e.g. "/localtube/" (default "/")
-	LocalName string // name on the home network: "localtube" = localtube.local ("" = off)
-	DataDir   string // database, logs, cache and, by default, media
-	MediaDir  string // originals/, web/, thumbs/, .incoming/
+	Name         string // site name shown in the header
+	Addr         string // listen address, e.g. ":8090"
+	HTTPSAddr    string // second address with HTTPS, needed to broadcast from phones ("" = off)
+	BasePath     string // URL prefix behind a reverse proxy, e.g. "/localtube/" (default "/")
+	HTTPRedirect bool   // port 80 leads to HTTPSAddr
+	LocalName    string // name on the home network: "localtube" = localtube.local ("" = off)
+	DataDir      string // database, logs, cache and, by default, media
+	MediaDir     string // originals/, web/, thumbs/, .incoming/
 
 	FFmpeg       string
 	FFprobe      string
@@ -142,6 +143,7 @@ var options = []option{
 		c.HTTPSAddr = v
 		return nil
 	}},
+	{"http_redirect", "false", "also answer on port 80 of the home network addresses, leading to the HTTPS address, so that typing just localtube.local works", false, boolean(func(c *Config) *bool { return &c.HTTPRedirect })},
 	{"local_name", "localtube", "name announced on the home network, so the address never changes: localtube = localtube.local (off = disabled)", false, func(c *Config, v string) error {
 		v = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(v)), ".local")
 		if v == "off" {

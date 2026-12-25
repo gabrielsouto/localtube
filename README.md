@@ -98,6 +98,7 @@ with `name = value` lines. `localtube config` prints a complete example with eve
 | `addr` | `LOCALTUBE_ADDR` | `:8090` | listen address (host:port) |
 | `https_addr` | `LOCALTUBE_HTTPS_ADDR` | `:8443` | second address, with HTTPS: phones only allow the camera (live broadcasts) on secure pages (off = disabled) |
 | `local_name` | `LOCALTUBE_LOCAL_NAME` | `localtube` | name announced on the home network, so the address never changes: localtube = localtube.local (off = disabled) |
+| `http_redirect` | `LOCALTUBE_HTTP_REDIRECT` | `false` | also answer on port 80 of the home network addresses, leading to the HTTPS address |
 | `data` | `LOCALTUBE_DATA` | `data` | data folder: database, logs, cache and, by default, videos |
 | `media` | `LOCALTUBE_MEDIA` | | videos folder (default `<data>/media`) |
 | `base_path` | `LOCALTUBE_BASE_PATH` | `/` | URL prefix when served behind a reverse proxy, e.g. /localtube/ |
@@ -192,8 +193,9 @@ videos go to the first administrator's channel.
 
 LocalTube announces the name `localtube.local` on the home network (mDNS), and it follows the computer when
 its IP changes. iPhones, iPads, Macs and Windows understand it with no setup. To open it without a port, at
-`https://localtube.local/`, set `https_addr = :443`, if no other program uses port 443. On Linux, ports
-below 1024 need extra permission.
+`https://localtube.local/`, set `https_addr = :443`, if no other program uses port 443. With
+`http_redirect = true`, typing just `localtube.local` works too: port 80 leads to the HTTPS address. On
+Linux, ports below 1024 need extra permission.
 
 The one-word name, `https://localtube/`, is already in the certificate, but the network's DNS has to find
 it: add a `localtube` record for the computer's (reserved) IP on your router. For a single computer, a line
