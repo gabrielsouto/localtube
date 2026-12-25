@@ -140,7 +140,8 @@ func listen(a Address, overV6 bool) (*conn, error) {
 	// Shares the port with other programs that use mDNS (Windows itself, browsers...)
 	if overV6 {
 		g := &net.UDPAddr{IP: group6, Port: port, Zone: a.Interface.Name}
-		c, err := net.ListenMulticastUDP("udp6", &a.Interface, g)
+		// without the zone: Windows refuses to listen on it
+		c, err := net.ListenMulticastUDP("udp6", &a.Interface, &net.UDPAddr{IP: group6, Port: port})
 		if err != nil {
 			return nil, err
 		}
