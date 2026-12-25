@@ -122,6 +122,7 @@
                 busy: false,
                 dragging: false,
                 wakeLock: null,
+                patience: 3000, // ms without progress before asking the server what arrived
                 seq: 0,
                 pollTimer: null,
 
@@ -225,7 +226,7 @@
                             f.error = e.message;
                             return;
                         }
-                        if (e && e.kicked) { // back on screen: try again right away
+                        if (e && e.kicked) { // back on screen, or only the answer was lost: go on right away
                             f.status = 'waiting';
                             return;
                         }
@@ -251,6 +252,7 @@
                         var last = Date.now();
                         var settled = false;
                         var watchdog = null;
+                        var asking = false;
                         var mark = { bytes: f.sent, time: performance.now() };
                         var settle = function (fn, arg) {
                             if (settled) return;
@@ -293,14 +295,42 @@
                             },
                         });
                         self.upload = upload;
+                        // Some phones send a whole part and never see the answer to it. When nothing
+                        // moves for a moment, ask the server what it has: if everything sent is there,
+                        // go on with the next part instead of waiting for the 20 s below.
+                        var askServer = async function () {
+                            asking = true;
+                            try {
+                                var r = await self.request(config.uploadUrl + encodeURIComponent(f.id), { headers: { Accept: 'application/json' } });
+                                var d = r.ok ? await r.json() : {};
+                                if (settled || Date.now() - last < self.patience) return; // moving again
+                                if (d.done) {
+                                    upload.abort();
+                                    settle(resolve);
+                                } else if (d.received >= f.sent && d.received > (f.confirmed || 0) && d.received < f.size) {
+                                    f.confirmed = d.received; // must grow every time, so this can't go around in circles
+                                    f.tries = 0;
+                                    self.patience = 1000; // it will probably happen again on the next part
+                                    upload.abort();
+                                    settle(reject, { network: true, kicked: true });
+                                }
+                            } catch (e) {
+                                // no connection at all: the 20 s limit takes care of it
+                            } finally {
+                                asking = false;
+                            }
+                        };
                         // If no byte goes out for 20 s, abort and retry: on iPhones a connection can
                         // hang forever after Safari goes to the background.
                         watchdog = setInterval(function () {
-                            if (Date.now() - last > 20000) {
+                            var quiet = Date.now() - last;
+                            if (quiet > 20000) {
                                 upload.abort();
                                 settle(reject, { network: true });
+                            } else if (quiet > self.patience && f.id && !asking) {
+                                askServer();
                             }
-                        }, 2000);
+                        }, 1000);
                         self.kick = function () {
                             upload.abort();
                             settle(reject, { network: true, kicked: true });
