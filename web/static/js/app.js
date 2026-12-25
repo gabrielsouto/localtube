@@ -226,8 +226,13 @@
                             f.error = e.message;
                             return;
                         }
-                        if (e && e.kicked) { // back on screen, or only the answer was lost: go on right away
+                        if (e && e.kicked) { // back on screen: try again right away
                             f.status = 'waiting';
+                            return;
+                        }
+                        if (e && e.lost) { // only the answer was lost: go on as soon as the old connection closes
+                            await this.nap(300);
+                            if (!f.cancelled) f.status = 'waiting';
                             return;
                         }
                         // network dropped, upload stalled, screen locked, server restarted: wait and retry
@@ -297,28 +302,31 @@
                         self.upload = upload;
                         // Some phones send a whole part and never see the answer to it. When nothing
                         // moves for a moment, ask the server what it has: if everything sent is there,
-                        // go on with the next part instead of waiting for the 20 s below.
+                        // go on with the next part instead of waiting for the 20 s below. If not even
+                        // this question gets an answer, a new connection is what helps.
                         var askServer = async function () {
                             asking = true;
+                            var sent = f.sent;
+                            var goOn = false;
                             try {
-                                var r = await self.request(config.uploadUrl + encodeURIComponent(f.id), { headers: { Accept: 'application/json' } });
+                                var r = await self.request(config.uploadUrl + encodeURIComponent(f.id), { headers: { Accept: 'application/json' } }, 3000);
                                 var d = r.ok ? await r.json() : {};
-                                if (settled || Date.now() - last < self.patience) return; // moving again
-                                if (d.done) {
+                                if (d.done && !settled) {
                                     upload.abort();
                                     settle(resolve);
-                                } else if (d.received >= f.sent && d.received > (f.confirmed || 0) && d.received < f.size) {
-                                    f.confirmed = d.received; // must grow every time, so this can't go around in circles
-                                    f.tries = 0;
-                                    self.patience = 1000; // it will probably happen again on the next part
-                                    upload.abort();
-                                    settle(reject, { network: true, kicked: true });
                                 }
+                                goOn = d.received >= sent && d.received < f.size;
                             } catch (e) {
-                                // no connection at all: the 20 s limit takes care of it
-                            } finally {
-                                asking = false;
+                                goOn = true;
                             }
+                            asking = false;
+                            // f.jumped must grow every time, so this can't go around in circles
+                            if (settled || !goOn || f.sent !== sent || sent <= (f.jumped || 0)) return;
+                            f.jumped = sent;
+                            f.tries = 0;
+                            self.patience = 1000; // it will probably happen again on the next part
+                            upload.abort();
+                            settle(reject, { network: true, lost: true });
                         };
                         // If no byte goes out for 20 s, abort and retry: on iPhones a connection can
                         // hang forever after Safari goes to the background.
@@ -340,14 +348,14 @@
                 },
 
                 /*
-                 * fetch with a 15 s limit. Without signal a request can hang for minutes; this way
+                 * fetch with a time limit (15 s). Without signal a request can hang for minutes; this way
                  * it becomes "connection lost" and goes into the retries. Coming back to the
                  * page also aborts it (see init).
                  */
-                request: function (url, opts) {
+                request: function (url, opts, limit) {
                     var self = this;
                     var ctrl = new AbortController();
-                    var timer = setTimeout(function () { ctrl.abort(); }, 15000);
+                    var timer = setTimeout(function () { ctrl.abort(); }, limit || 15000);
                     self.ctrl = ctrl;
                     opts = Object.assign({}, opts || {}, { signal: ctrl.signal });
                     return fetch(url, opts).finally(function () {
