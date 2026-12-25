@@ -471,6 +471,11 @@ func (s *Server) handleShortcutHelp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	endpoint := s.baseURL(r) + "api/shortcut"
+	if name := s.localName(); name != "" && s.cfg.PublicURL == "" {
+		// the name doesn't change with the IP; plain HTTP because the Shortcuts app refuses
+		// certificates that are not installed
+		endpoint = "http://" + name + portSuffix(s.cfg.Addr, "80") + s.url("/api/shortcut")
+	}
 	// on the phone the address must be the computer's IP (not "localhost")
 	if strings.Contains(endpoint, "//localhost") || strings.Contains(endpoint, "//127.0.0.1") || strings.Contains(endpoint, "//[::1]") {
 		if lan := s.lanURLs(); len(lan) > 0 {

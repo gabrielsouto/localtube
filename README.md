@@ -65,7 +65,8 @@ localtube
 ```
 
 Open http://localhost:8090. On your phone, connected to the same Wi-Fi, use the address shown in the
-side menu under "Open on your phone" (for example `http://192.168.0.10:8090/`).
+side menu under "Open on your phone" (for example `https://localtube.local:8443/`). See
+[A fixed address](#a-fixed-address) to drop the port too.
 
 On Windows, allow LocalTube through the firewall when asked, otherwise phones can't reach it.
 
@@ -96,6 +97,7 @@ with `name = value` lines. `localtube config` prints a complete example with eve
 |---|---|---|---|
 | `addr` | `LOCALTUBE_ADDR` | `:8090` | listen address (host:port) |
 | `https_addr` | `LOCALTUBE_HTTPS_ADDR` | `:8443` | second address, with HTTPS: phones only allow the camera (live broadcasts) on secure pages (off = disabled) |
+| `local_name` | `LOCALTUBE_LOCAL_NAME` | `localtube` | name announced on the home network, so the address never changes: localtube = localtube.local (off = disabled) |
 | `data` | `LOCALTUBE_DATA` | `data` | data folder: database, logs, cache and, by default, videos |
 | `media` | `LOCALTUBE_MEDIA` | | videos folder (default `<data>/media`) |
 | `base_path` | `LOCALTUBE_BASE_PATH` | `/` | URL prefix when served behind a reverse proxy, e.g. /localtube/ |
@@ -186,6 +188,19 @@ The key belongs to a channel: each person sees their own on the Shortcut page an
 (**New key**). Shortcuts built before channels existed keep working with the old shared key; their
 videos go to the first administrator's channel.
 
+## A fixed address
+
+LocalTube announces the name `localtube.local` on the home network (mDNS), and it follows the computer when
+its IP changes. iPhones, iPads, Macs and Windows understand it with no setup. To open it without a port, at
+`https://localtube.local/`, set `https_addr = :443`, if no other program uses port 443. On Linux, ports
+below 1024 need extra permission.
+
+The one-word name, `https://localtube/`, is already in the certificate, but the network's DNS has to find
+it: add a `localtube` record for the computer's (reserved) IP on your router. For a single computer, a line
+in its hosts file is enough.
+
+In Docker the announcement doesn't reach the home network, so use the computer's IP.
+
 ## Live broadcasts
 
 On the phone, tap **+** and **Go live**, give it a title, open the camera and tap the red button. The live
@@ -194,7 +209,7 @@ phone, and read the comments over the picture. When you end it, the recording jo
 the same link, likes and comments.
 
 - **HTTPS.** Phones only allow the camera on secure pages, so LocalTube also answers on
-  `https://<computer>:8443` (`https_addr`), with a certificate made by your own computer. Safari shows a
+  `https://localtube.local:8443` (`https_addr`), with a certificate made by your own computer. Safari shows a
   warning the first time (**Show Details › visit this website**); the live page also explains how to
   install the certificate, so the warning never appears. The local authority is in `data/tls/` and can
   only sign for home network addresses. Allow port 8443 in the computer's firewall.

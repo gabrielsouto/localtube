@@ -50,11 +50,10 @@ func (s *Server) secureLiveURL(r *http.Request) string {
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
-	_, port, err := net.SplitHostPort(s.cfg.HTTPSAddr)
-	if err != nil {
-		return ""
+	if strings.Contains(host, ":") { // IPv6
+		host = "[" + strings.Trim(host, "[]") + "]"
 	}
-	return "https://" + net.JoinHostPort(strings.Trim(host, "[]"), port) + s.url("/live")
+	return "https://" + host + portSuffix(s.cfg.HTTPSAddr, "443") + s.url("/live")
 }
 
 // handleLivePage is the page to broadcast from the phone.

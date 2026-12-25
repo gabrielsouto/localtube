@@ -11,18 +11,18 @@ import (
 
 func TestCertificates(t *testing.T) {
 	dir := t.TempDir()
-	a, err := Load(dir, "LocalTube")
+	a, err := Load(dir, "LocalTube", "localtube")
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := Load(dir, "LocalTube")
+	again, err := Load(dir, "LocalTube", "localtube")
 	if err != nil || string(again.Certificate()) != string(a.Certificate()) {
 		t.Fatalf("the authority was not kept: %v", err)
 	}
 	roots := x509.NewCertPool()
 	roots.AddCert(a.cert)
 
-	for _, host := range []string{"192.168.0.10", "10.1.2.3", "::1", "casa.local", "localhost"} {
+	for _, host := range []string{"192.168.0.10", "10.1.2.3", "::1", "casa.local", "localtube", "localtube.local", "localhost"} {
 		c, err := a.leaf([]string{host, "127.0.0.1"})
 		if err != nil {
 			t.Fatal(err)
@@ -42,7 +42,7 @@ func TestCertificates(t *testing.T) {
 }
 
 func TestServe(t *testing.T) {
-	a, err := Load(t.TempDir(), "LocalTube")
+	a, err := Load(t.TempDir(), "LocalTube", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,5 +60,23 @@ func TestServe(t *testing.T) {
 			t.Fatalf("%s: %v", u, err)
 		}
 		res.Body.Close()
+	}
+}
+
+func TestAuthorityLearnsName(t *testing.T) {
+	dir := t.TempDir()
+	old, err := Load(dir, "LocalTube", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if old.allowsName("localtube") {
+		t.Fatal("already allows the name")
+	}
+	a, err := Load(dir, "LocalTube", "localtube")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.allowsName("localtube") || a.allowsName("example.com") {
+		t.Errorf("allows %v", a.cert.PermittedDNSDomains)
 	}
 }

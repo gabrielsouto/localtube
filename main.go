@@ -30,6 +30,7 @@ import (
 	"github.com/gabrielsouto/localtube/internal/config"
 	"github.com/gabrielsouto/localtube/internal/live"
 	"github.com/gabrielsouto/localtube/internal/localtls"
+	"github.com/gabrielsouto/localtube/internal/mdns"
 	"github.com/gabrielsouto/localtube/internal/media"
 	"github.com/gabrielsouto/localtube/internal/server"
 	"github.com/gabrielsouto/localtube/internal/store"
@@ -168,7 +169,7 @@ func serve(args []string) error {
 	var lnTLS net.Listener
 	if cfg.HTTPSAddr != "" {
 		// optional: without it everything works, except broadcasting from phones
-		if ca, err = localtls.Load(cfg.TLSDir(), cfg.Name); err == nil {
+		if ca, err = localtls.Load(cfg.TLSDir(), cfg.Name, cfg.LocalName); err == nil {
 			lnTLS, err = net.Listen("tcp", cfg.HTTPSAddr)
 		}
 		if err != nil {
@@ -208,6 +209,10 @@ func serve(args []string) error {
 		close(workerDone)
 	}()
 	srv.StartMaintenance(ctx.Done())
+
+	if cfg.LocalName != "" && !server.InContainer {
+		go (&mdns.Responder{Name: cfg.LocalName + ".local", Addresses: server.LANAddresses, Log: a.log}).Run(ctx)
+	}
 
 	a.log.Info("LocalTube is running", "url", "http://localhost"+portOf(cfg.Addr)+cfg.BasePath, "data", cfg.DataDir, "media", cfg.MediaDir)
 	errCh := make(chan error, 2)

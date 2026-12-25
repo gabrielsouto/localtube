@@ -23,6 +23,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -45,12 +46,24 @@ type Authority struct {
 	leaves map[string]*tls.Certificate
 }
 
-// Load reads the authority from dir, or creates it.
-func Load(dir, name string) (*Authority, error) {
+// Load reads the authority from dir, or creates it. host is a one-word name (such as
+// "localtube") that it must also be able to sign for; an authority made without it is replaced.
+func Load(dir, name, host string) (*Authority, error) {
 	certFile, keyFile := filepath.Join(dir, "ca.crt"), filepath.Join(dir, "ca.key")
 	pair, err := tls.LoadX509KeyPair(certFile, keyFile)
+	if err == nil && host != "" {
+		if c, perr := x509.ParseCertificate(pair.Certificate[0]); perr == nil && !slices.Contains(c.PermittedDNSDomains, host) {
+			// what it may sign for is fixed when it is created: keep the old one aside and start again
+			for _, f := range []string{certFile, keyFile} {
+				if err := os.Rename(f, f+".old"); err != nil {
+					return nil, err
+				}
+			}
+			err = os.ErrNotExist
+		}
+	}
 	if errors.Is(err, os.ErrNotExist) {
-		if err := create(dir, name, certFile, keyFile); err != nil {
+		if err := create(dir, name, host, certFile, keyFile); err != nil {
 			return nil, fmt.Errorf("create the local certificate: %w", err)
 		}
 		pair, err = tls.LoadX509KeyPair(certFile, keyFile)
@@ -69,7 +82,7 @@ func Load(dir, name string) (*Authority, error) {
 	return &Authority{cert: cert, key: key, leaves: map[string]*tls.Certificate{}}, nil
 }
 
-func create(dir, name, certFile, keyFile string) error {
+func create(dir, name, local, certFile, keyFile string) error {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return err
@@ -95,6 +108,9 @@ func create(dir, name, certFile, keyFile string) error {
 	}
 	if host = strings.ToLower(host); host != "" && !strings.Contains(host, ".") {
 		tmpl.PermittedDNSDomains = append([]string{host}, LocalSuffixes...)
+	}
+	if local != "" && !slices.Contains(tmpl.PermittedDNSDomains, local) {
+		tmpl.PermittedDNSDomains = append([]string{local}, tmpl.PermittedDNSDomains...)
 	}
 	for _, c := range []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "127.0.0.0/8", "::1/128", "fc00::/7", "fe80::/10"} {
 		_, n, _ := net.ParseCIDR(c)

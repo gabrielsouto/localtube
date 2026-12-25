@@ -23,6 +23,7 @@ import (
 	"github.com/gabrielsouto/localtube/internal/i18n"
 	"github.com/gabrielsouto/localtube/internal/live"
 	"github.com/gabrielsouto/localtube/internal/localtls"
+	"github.com/gabrielsouto/localtube/internal/mdns"
 	"github.com/gabrielsouto/localtube/internal/media"
 	"github.com/gabrielsouto/localtube/internal/store"
 	"github.com/gabrielsouto/localtube/internal/worker"
@@ -218,7 +219,7 @@ func (s *Server) isLocalHost(hostport string) bool {
 		host = h
 	}
 	host = strings.Trim(host, "[]")
-	if host == "" || host == "localhost" {
+	if host == "" || host == "localhost" || host == s.cfg.LocalName {
 		return true
 	}
 	for _, h := range s.cfg.AllowedHosts {
@@ -363,19 +364,54 @@ func (s *Server) detectLanURLs() []string {
 	if s.cfg.PublicURL != "" {
 		return []string{s.cfg.PublicURL + "/"}
 	}
-	if inContainer {
+	if InContainer {
 		// inside Docker only the container's own IPs are visible; use LOCALTUBE_PUBLIC_URL
 		return []string{}
 	}
-	port := ""
-	if _, p, err := net.SplitHostPort(s.cfg.Addr); err == nil && p != "" && p != "80" {
-		port = ":" + p
+	port := portSuffix(s.cfg.Addr, "80")
+	var urls []string
+	if name := s.localName(); name != "" {
+		if s.ca != nil {
+			urls = append(urls, "https://"+name+portSuffix(s.cfg.HTTPSAddr, "443")+s.cfg.BasePath)
+		} else {
+			urls = append(urls, "http://"+name+port+s.cfg.BasePath)
+		}
 	}
-	type cand struct {
-		ip   string
-		rank int
+	for _, a := range LANAddresses() {
+		urls = append(urls, "http://"+a.IP.String()+port+s.cfg.BasePath)
 	}
-	var list []cand
+	return urls
+}
+
+// localName is the computer's name on the home network, e.g. localtube.local ("" when off, or in
+// a container, whose announcements don't reach the network).
+func (s *Server) localName() string {
+	if s.cfg.LocalName == "" || InContainer {
+		return ""
+	}
+	return s.cfg.LocalName + ".local"
+}
+
+// portSuffix is ":port" of a listen address, or "" when it is the scheme's default.
+func portSuffix(addr, def string) string {
+	if _, p, err := net.SplitHostPort(addr); err == nil && p != "" && p != def {
+		return ":" + p
+	}
+	return ""
+}
+
+// LANAddresses are this computer's addresses on the home network, the most likely first.
+func LANAddresses() []mdns.Address {
+	rank := func(ip net.IP) int {
+		switch {
+		case ip[0] == 192 && ip[1] == 168:
+			return 0
+		case ip[0] == 10:
+			return 1
+		}
+		return 2
+	}
+	var list []mdns.Address
 	ifaces, _ := net.Interfaces()
 	for _, ifc := range ifaces {
 		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 || isVirtual(ifc.Name) {
@@ -387,27 +423,15 @@ func (s *Server) detectLanURLs() []string {
 			if !ok || ipn.IP.To4() == nil || !ipn.IP.IsPrivate() {
 				continue
 			}
-			ip := ipn.IP.To4()
-			rank := 2
-			switch {
-			case ip[0] == 192 && ip[1] == 168:
-				rank = 0
-			case ip[0] == 10:
-				rank = 1
-			}
-			list = append(list, cand{ip.String(), rank})
+			list = append(list, mdns.Address{Interface: ifc, IP: ipn.IP.To4()})
 		}
 	}
-	sort.SliceStable(list, func(i, j int) bool { return list[i].rank < list[j].rank })
-	urls := make([]string, 0, len(list))
-	for _, c := range list {
-		urls = append(urls, "http://"+c.ip+port+s.cfg.BasePath)
-	}
-	return urls
+	sort.SliceStable(list, func(i, j int) bool { return rank(list[i].IP) < rank(list[j].IP) })
+	return list
 }
 
-// inContainer tells whether the program runs in Docker/Podman.
-var inContainer = func() bool {
+// InContainer tells whether the program runs in Docker/Podman.
+var InContainer = func() bool {
 	if _, err := os.Stat("/.dockerenv"); err == nil {
 		return true
 	}

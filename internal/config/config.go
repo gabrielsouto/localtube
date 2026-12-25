@@ -16,6 +16,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -28,6 +29,7 @@ type Config struct {
 	Addr      string // listen address, e.g. ":8090"
 	HTTPSAddr string // second address with HTTPS, needed to broadcast from phones ("" = off)
 	BasePath  string // URL prefix behind a reverse proxy, e.g. "/localtube/" (default "/")
+	LocalName string // name on the home network: "localtube" = localtube.local ("" = off)
 	DataDir   string // database, logs, cache and, by default, media
 	MediaDir  string // originals/, web/, thumbs/, .incoming/
 
@@ -129,6 +131,8 @@ func size(dst func(*Config) *int64, unit int64) func(*Config, string) error {
 	}
 }
 
+var localNameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
 var options = []option{
 	{"addr", ":8090", "listen address (host:port)", true, str(func(c *Config) *string { return &c.Addr })},
 	{"https_addr", ":8443", "second address, with HTTPS: phones only allow the camera (live broadcasts) on secure pages (off = disabled)", true, func(c *Config, v string) error {
@@ -136,6 +140,17 @@ var options = []option{
 			v = ""
 		}
 		c.HTTPSAddr = v
+		return nil
+	}},
+	{"local_name", "localtube", "name announced on the home network, so the address never changes: localtube = localtube.local (off = disabled)", false, func(c *Config, v string) error {
+		v = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(v)), ".local")
+		if v == "off" {
+			v = ""
+		}
+		if v != "" && !localNameRe.MatchString(v) {
+			return fmt.Errorf("use only letters, digits and dashes: %q", v)
+		}
+		c.LocalName = v
 		return nil
 	}},
 	{"data", "data", "data folder: database, logs, cache and, by default, videos", true, str(func(c *Config) *string { return &c.DataDir })},

@@ -61,7 +61,8 @@ localtube
 ```
 
 Abra http://localhost:8090. No celular, conectado no mesmo Wi-Fi, use o endereço que aparece no menu
-lateral em "Abrir no celular" (por exemplo `http://192.168.0.10:8090/`).
+lateral em "Abrir no celular" (por exemplo `https://localtube.local:8443/`). Veja
+[Endereço fixo](#endereço-fixo) para tirar também a porta.
 
 No Windows, permita o LocalTube no firewall quando ele perguntar, senão o celular não consegue abrir.
 
@@ -93,6 +94,7 @@ O arquivo é o `localtube.conf` na pasta atual ou na pasta de dados (ou `-config
 |---|---|---|---|
 | `addr` | `LOCALTUBE_ADDR` | `:8090` | Endereço e porta do servidor. |
 | `https_addr` | `LOCALTUBE_HTTPS_ADDR` | `:8443` | Segundo endereço, com HTTPS, necessário para fazer live pelo celular (`off` = desligado). |
+| `local_name` | `LOCALTUBE_LOCAL_NAME` | `localtube` | Nome anunciado na rede de casa: `localtube` = `localtube.local` (`off` = desligado). |
 | `data` | `LOCALTUBE_DATA` | `data` | Pasta do banco, dos logs e, por padrão, dos vídeos. |
 | `media` | `LOCALTUBE_MEDIA` | | Pasta dos vídeos (ex.: outro disco). |
 | `lang` | `LOCALTUBE_LANG` | `auto` | Idioma: `auto` (do navegador), `en` ou `pt-BR`. |
@@ -153,6 +155,19 @@ A chave é de um canal: cada pessoa vê a sua na página do Atalho e pode trocá
 Atalhos montados antes dos canais continuam funcionando com a chave antiga; os vídeos deles vão para o
 canal do primeiro administrador.
 
+## Endereço fixo
+
+O LocalTube anuncia o nome `localtube.local` na rede de casa (mDNS), e ele acompanha o computador quando o
+IP muda. iPhone, iPad, Mac e Windows entendem esse nome sem configurar nada. Para abrir sem porta, em
+`https://localtube.local/`, use `https_addr = :443`, se nenhum outro programa usar a porta 443. No Linux,
+portas abaixo de 1024 pedem permissão extra.
+
+O nome de uma palavra só, `https://localtube/`, já está no certificado, mas quem precisa encontrá-lo é o DNS
+da rede: crie no roteador um registro `localtube` para o IP do computador, com IP reservado. Em um
+computador só, basta uma linha no arquivo hosts.
+
+No Docker o anúncio não chega à rede de casa, então use o IP do computador.
+
 ## Lives
 
 No celular, toque em **+** e em **Transmitir ao vivo**, dê um título, abra a câmera e toque no botão
@@ -161,7 +176,7 @@ desligar o microfone, girar o celular e ler os comentários por cima da imagem. 
 entra no seu canal, com o mesmo link, os "Gostei" e os comentários.
 
 - **HTTPS.** O celular só libera a câmera em páginas seguras, então o LocalTube também responde em
-  `https://<computador>:8443` (`https_addr`), com um certificado feito pelo seu próprio computador. O
+  `https://localtube.local:8443` (`https_addr`), com um certificado feito pelo seu próprio computador. O
   Safari mostra um aviso na primeira vez (**Mostrar Detalhes › visitar este site**); a página da live
   também explica como instalar o certificado, para o aviso não aparecer mais. A autoridade local fica em
   `data/tls/` e só vale para endereços de rede de casa. Libere a porta 8443 no firewall do computador.
